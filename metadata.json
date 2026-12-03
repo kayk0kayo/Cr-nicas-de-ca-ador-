@@ -1,0 +1,6 @@
+{
+  "name": "Lâmina do Crepúsculo: Crônicas de Caçadores",
+  "description": "MMORPG 3D de mundo aberto inspirado em Demon Slayer com ciclo de dia e noite em tempo real, progressão orgânica por prática e combate contra Onis.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
