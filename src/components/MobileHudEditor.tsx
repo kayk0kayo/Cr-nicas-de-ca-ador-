@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   DEFAULT_MOBILE_HUD_LAYOUT,
   MobileHudElementId,
@@ -112,7 +112,7 @@ function formatSaveTime(ts?: number | null): string {
   }
 }
 
-export const MobileHudEditor: React.FC<MobileHudEditorProps> = ({
+export const MobileHudEditor: React.FC<MobileHudEditorProps> = React.memo(({
   layout,
   globalHudScale,
   lastSavedAt,
@@ -122,7 +122,10 @@ export const MobileHudEditor: React.FC<MobileHudEditorProps> = ({
   onAutoCalibrate,
   onOpenWindowModal,
 }) => {
-  const mergedLayout: MobileHudLayoutMap = sanitizeMobileHudLayout(layout);
+  const mergedLayout: MobileHudLayoutMap = useMemo(
+    () => sanitizeMobileHudLayout(layout),
+    [layout]
+  );
   const stageRef = useRef<HTMLDivElement | null>(null);
   const initialSnapshotRef = useRef<MobileHudLayoutMap>(mergedLayout);
   const latestLayoutRef = useRef<MobileHudLayoutMap>(mergedLayout);
@@ -257,8 +260,12 @@ export const MobileHudEditor: React.FC<MobileHudEditorProps> = ({
     soundEngine.playKatanaDraw(false);
   };
 
-  const elementsList = (Object.keys(DEFAULT_MOBILE_HUD_LAYOUT) as MobileHudElementId[]).map(
-    (id) => mergedLayout[id] || DEFAULT_MOBILE_HUD_LAYOUT[id]
+  const elementsList = useMemo(
+    () =>
+      (Object.keys(DEFAULT_MOBILE_HUD_LAYOUT) as MobileHudElementId[]).map(
+        (id) => mergedLayout[id] || DEFAULT_MOBILE_HUD_LAYOUT[id]
+      ),
+    [mergedLayout]
   );
 
   const formattedTime = formatSaveTime(lastSavedAt);
@@ -294,7 +301,7 @@ export const MobileHudEditor: React.FC<MobileHudEditorProps> = ({
               commitSave(latestLayoutRef.current, globalHudScale, 'HUD Mobile salvo com sucesso!');
               soundEngine.playLevelUp();
             }}
-            className="woodblock-btn px-3 py-1.5 bg-[#2D6A4F] hover:bg-[#22543d] text-xs font-extrabold text-[#E6DCC8] cursor-pointer whitespace-nowrap shrink-0"
+            className="woodblock-btn px-3 py-1.5 bg-[#2D6A4F] hover:bg-[#22543d] text-xs font-extrabold text-[#E6DCC8] cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#C5A059] focus-visible:outline-offset-1"
           >
             Salvar HUD
           </button>
@@ -641,14 +648,14 @@ export const MobileHudEditor: React.FC<MobileHudEditorProps> = ({
       </div>
     </div>
   );
-};
+});
 
 interface HudEditorModalProps extends Omit<MobileHudEditorProps, 'onOpenWindowModal'> {
   isOpen: boolean;
   onClose: () => void;
 }
 
-export const HudEditorModal: React.FC<HudEditorModalProps> = ({
+export const HudEditorModal: React.FC<HudEditorModalProps> = React.memo(({
   isOpen,
   onClose,
   ...editorProps
@@ -683,7 +690,7 @@ export const HudEditorModal: React.FC<HudEditorModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Fechar"
-            className="woodblock-btn p-1.5 bg-[#8B1E24] hover:bg-[#a6262d] text-[#E6DCC8] cursor-pointer shrink-0"
+            className="woodblock-btn p-1.5 bg-[#8B1E24] hover:bg-[#a6262d] text-[#E6DCC8] cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-[#C5A059] focus-visible:outline-offset-1"
           >
             <X className="w-4 h-4" />
           </button>
@@ -695,5 +702,5 @@ export const HudEditorModal: React.FC<HudEditorModalProps> = ({
       </div>
     </ManagedWindowPortal>
   );
-};
+});
 

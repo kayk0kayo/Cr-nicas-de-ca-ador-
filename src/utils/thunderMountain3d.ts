@@ -7,6 +7,11 @@ import {
   createTreeLeafClusterTexture,
 } from './textures';
 import { batchStaticGroupByMaterial } from './meshBatcher';
+import {
+  computeComboSlashPose,
+  createUkiyoeSlashPool,
+  type UkiyoeSlashQuality,
+} from './ukiyoeSlashVfx';
 
 export interface Vec2XZ {
   x: number;
@@ -1900,10 +1905,10 @@ export function createThunderCombatVfxSystem(scene: THREE.Scene): ThunderCombatV
     return { geo, mat, lines, positions };
   };
 
-  const outlineBoltLayer = createBoltLineLayer(0x07090f, 0.92, false);
-  const blueBoltLayer = createBoltLineLayer(0x38bdf8, 0.95, true);
+  const outlineBoltLayer = createBoltLineLayer(0x07090f, 0.85, false);
+  const blueBoltLayer = createBoltLineLayer(0x7dd3fc, 0.98, true);
   const yellowBoltLayer = createBoltLineLayer(0xfef08a, 1.0, true);
-  const whiteOutlineBoltLayer = createBoltLineLayer(0x07090f, 0.88, false);
+  const whiteOutlineBoltLayer = createBoltLineLayer(0x07090f, 0.82, false);
   const whiteBoltLayer = createBoltLineLayer(0xffffff, 1.0, true);
 
   const bolts: BoltSlot[] = [];
@@ -2469,6 +2474,8 @@ export function createThunderCombatVfxSystem(scene: THREE.Scene): ThunderCombatV
     });
   }
 
+  const ukiyoeSlashPool = createUkiyoeSlashPool(root, 'thunder', 16, 12);
+
   scene.add(root);
 
   let nextSparkIdx = 0;
@@ -2621,10 +2628,11 @@ export function createThunderCombatVfxSystem(scene: THREE.Scene): ThunderCombatV
 
   const pickThunderSparkColor = (): number => {
     const r = Math.random();
-    if (r < 0.44) return 0xfde047; // vibrant Demon Slayer yellow
-    if (r < 0.78) return 0x38bdf8; // electric sky blue
-    if (r < 0.91) return 0xffffff; // blinding core flash
-    return 0x090a0f; // bold ink-black outline shard
+    if (r < 0.34) return 0xfde047; // vibrant Demon Slayer electric yellow
+    if (r < 0.56) return 0xfef9c3; // pale incandescent yellow-white
+    if (r < 0.78) return 0x7dd3fc; // luminous light sky-blue
+    if (r < 0.96) return 0xffffff; // blinding pure white lightning flash
+    return 0xbae6fd; // ice-white cyan highlight
   };
 
   const spawnBoltBetween = (
@@ -2716,6 +2724,8 @@ export function createThunderCombatVfxSystem(scene: THREE.Scene): ThunderCombatV
     c.mesh.visible = true;
   };
 
+  const _slashEuler = new THREE.Euler(0, 0, 0, 'YXZ');
+
   const emitBasicThunderSlash = (
     origin: THREE.Vector3,
     forwardDir: THREE.Vector3,
@@ -2727,99 +2737,202 @@ export function createThunderCombatVfxSystem(scene: THREE.Scene): ThunderCombatV
     const q = qualityScale(quality);
     if (q <= 0) return;
 
-    const yaw = Math.atan2(forwardDir.x, forwardDir.z);
-    const roll = isHeavy ? 0.14 : comboStep === 2 ? -0.44 : comboStep === 3 ? 0.46 : 0.18;
-    const sweepSign = comboStep % 2 === 0 ? -1 : 1;
+    const pose = computeComboSlashPose(comboStep, isHeavy);
+    const roll = pose.roll;
+    const sweepSign = pose.sweepDir;
+    const baseYaw = Math.atan2(forwardDir.x, forwardDir.z) + pose.yawOffset;
+    const normQuality: UkiyoeSlashQuality =
+      quality === 'desligada'
+        ? 'desativado'
+        : quality === 'baixa'
+        ? 'baixa'
+        : 'alta';
 
-    // 1. Two Layered Black-Outlined Thunder Crescent Slash Cuts (matching Flame & Water intensity)
-    spawnCrescentSlash(
-      origin.x + forwardDir.x * 1.48,
-      origin.y + 1.15,
-      origin.z + forwardDir.z * 1.48,
-      yaw,
-      0,
-      roll,
-      isHeavy ? 1.55 : 1.18,
-      isHeavy ? 3.2 : 2.35,
-      isHeavy ? 0.36 : 0.28,
-      sweepSign * 8.6,
-      0xffffff
-    );
-    spawnCrescentSlash(
-      origin.x + forwardDir.x * 1.75 + rightDir.x * sweepSign * 0.28,
-      origin.y + 1.02,
-      origin.z + forwardDir.z * 1.75 + rightDir.z * sweepSign * 0.28,
-      yaw + sweepSign * 0.16,
-      0.12,
-      -roll * 0.65 + sweepSign * 0.24,
-      isHeavy ? 1.38 : 1.05,
-      isHeavy ? 2.88 : 2.1,
-      isHeavy ? 0.32 : 0.24,
-      -sweepSign * 9.2,
-      0xbae6fd
-    );
+    // 1. Sculptural 3D Crackling Demon Slayer Lightning Slash Arc (yellow + light-blue -> intense white)
+    ukiyoeSlashPool.emitBasicSlash(origin, forwardDir, rightDir, isHeavy, comboStep, normQuality);
 
-    if (isHeavy) {
+    if (isHeavy || comboStep === 4) {
       spawnRing(
         origin.x + forwardDir.x * 1.5,
         origin.y + 0.18,
         origin.z + forwardDir.z * 1.5,
         0.45,
-        2.75,
-        0.32,
+        2.85,
+        0.3,
+        0xbae6fd
+      );
+      spawnRing(
+        origin.x + forwardDir.x * 1.5,
+        origin.y + 0.22,
+        origin.z + forwardDir.z * 1.5,
+        0.35,
+        2.35,
+        0.26,
         0xfde047
       );
     }
 
-    // 2. Electric yellow, sky-blue, white & ink-black sparks bursting off the slash arc
-    const sparkCount = Math.max(5, Math.round((isHeavy ? 22 : 14) * q));
+    // 2. Electric yellow, light sky-blue & blinding white sparks bursting along the exact combo cut plane
+    const sparkCount = Math.max(6, Math.round((isHeavy || comboStep === 4 ? 26 : 16) * q));
+    const sinTilt = Math.sin(roll);
+    const cosTilt = Math.cos(roll);
     for (let i = 0; i < sparkCount; i++) {
-      const side = (Math.random() - 0.5) * 2.2;
-      const fwd = 0.6 + Math.random() * 1.9;
-      const up = 0.5 + Math.random() * 1.3;
-      const sx = origin.x + forwardDir.x * fwd + rightDir.x * side;
-      const sy = origin.y + up;
-      const sz = origin.z + forwardDir.z * fwd + rightDir.z * side;
+      const arcFrac = sparkCount > 1 ? i / (sparkCount - 1) - 0.5 : 0;
+      const lat = arcFrac * (isHeavy ? 2.65 : 2.2) * sweepSign;
+      const tiltY = -lat * sinTilt * 0.72;
+      const latHoriz = lat * cosTilt;
+      const fwd = 0.78 + Math.random() * 1.9;
+      const sx = origin.x + forwardDir.x * fwd + rightDir.x * latHoriz;
+      const sy = origin.y + pose.yOffset + tiltY + (Math.random() - 0.5) * 0.42;
+      const sz = origin.z + forwardDir.z * fwd + rightDir.z * latHoriz;
       spawnSpark(
         sx,
         sy,
         sz,
-        forwardDir.x * (2.5 + Math.random() * 4.5) + rightDir.x * side * 2.4,
-        1.2 + Math.random() * 3.0,
-        forwardDir.z * (2.5 + Math.random() * 4.5) + rightDir.z * side * 2.4,
-        0.24 + Math.random() * 0.2,
-        0.75 + Math.random() * 0.85,
+        forwardDir.x * (2.6 + Math.random() * 4.8) + rightDir.x * latHoriz * 2.2,
+        1.1 + Math.random() * 2.9 + tiltY * 1.25,
+        forwardDir.z * (2.6 + Math.random() * 4.8) + rightDir.z * latHoriz * 2.2,
+        0.22 + Math.random() * 0.2,
+        0.8 + Math.random() * 0.9,
         pickThunderSparkColor()
       );
     }
 
-    // 3. 3D Jumping & Crackling ZigZag Lightning Bolts leaping along and outward from the slash arc
-    const boltCount = q >= 0.9 ? (isHeavy ? 3 : 2) : 1;
-    for (let b = 0; b < boltCount; b++) {
-      const yOff = 0.92 + b * 0.36;
-      const sx = origin.x + forwardDir.x * 0.8 - rightDir.x * 1.35 * sweepSign;
-      const sy = origin.y + yOff - 0.15;
-      const sz = origin.z + forwardDir.z * 0.8 - rightDir.z * 1.35 * sweepSign;
-      const ex = origin.x + forwardDir.x * (2.25 + b * 0.28) + rightDir.x * 1.35 * sweepSign;
-      const ey = origin.y + yOff + 0.25;
-      const ez = origin.z + forwardDir.z * (2.25 + b * 0.28) + rightDir.z * 1.35 * sweepSign;
-      spawnThickZigZagBolt(
-        sx,
-        sy,
-        sz,
-        ex,
-        ey,
-        ez,
-        5,
-        0.26,
-        isHeavy ? 0.62 : 0.48,
-        0.22,
-        b % 2 === 0 ? 0xfde047 : 0x38bdf8,
-        b % 2 === 0 ? 0x38bdf8 : 0xffffff
-      );
-      spawnBoltBetween(sx, sy, sz, ex, ey, ez, 0.34, 0.2, 0.22);
+    // 3. Curved 3D Crackling Lightning Arcs tracing the exact tilted slash curve + branching forks!
+    const anchorX = origin.x + forwardDir.x * pose.forwardOffset;
+    const anchorY = origin.y + pose.yOffset;
+    const anchorZ = origin.z + forwardDir.z * pose.forwardOffset;
+    const curvedArcCount = q >= 0.9 ? (isHeavy || comboStep === 4 ? 4 : 3) : 1;
+    const segCount = q >= 0.9 ? 6 : 4;
+    const halfSpan = Math.PI * 0.58;
+
+    for (let b = 0; b < curvedArcCount; b++) {
+      const radBase = (1.58 + b * 0.24) * pose.scale;
+      const pitchOff = b === 0 ? 0 : (b % 2 === 0 ? 1 : -1) * 0.09;
+      const rollOff = b === 0 ? 0 : (b % 2 === 0 ? -1 : 1) * 0.14;
+      _slashEuler.set(pose.pitch + pitchOff, baseYaw, pose.roll + rollOff, 'YXZ');
+      _tmpQuat.setFromEuler(_slashEuler);
+
+      // Alternate luminous yellow->white and light sky-blue->white layered crackling arcs
+      const outerColor =
+        b === 0 ? 0xfde047 : b === 1 ? 0x7dd3fc : b === 2 ? 0xfef08a : 0xbae6fd;
+      const innerColor = 0xffffff;
+      const thickness = (b === 0 ? 0.52 : 0.36) * (isHeavy || comboStep === 4 ? 1.22 : 1.0);
+      const jaggedAmp = 0.2 + b * 0.045;
+      const maxAge = 0.22 + b * 0.03;
+
+      let prevX = 0;
+      let prevY = 0;
+      let prevZ = 0;
+      let firstX = 0;
+      let firstY = 0;
+      let firstZ = 0;
+
+      for (let s = 0; s <= segCount; s++) {
+        const f = s / segCount;
+        const env = Math.sin(f * Math.PI);
+        const angle = (-halfSpan + f * halfSpan * 2.0) * sweepSign;
+        const rad = radBase + (s > 0 && s < segCount ? (Math.random() - 0.5) * jaggedAmp * 1.45 * env : 0);
+        const yLocal = (s > 0 && s < segCount ? (Math.random() - 0.5) * jaggedAmp * 1.65 * env : 0) + (b - 1) * 0.08;
+
+        _tmpA.set(Math.sin(angle) * rad, yLocal, Math.cos(angle) * rad);
+        _tmpA.applyQuaternion(_tmpQuat);
+        const wx = anchorX + _tmpA.x;
+        const wy = anchorY + _tmpA.y;
+        const wz = anchorZ + _tmpA.z;
+
+        if (s === 0) {
+          firstX = wx;
+          firstY = wy;
+          firstZ = wz;
+        } else {
+          // Luminous outer yellow / light-blue bolt segment
+          spawnThickBeamSegment(
+            prevX,
+            prevY,
+            prevZ,
+            wx,
+            wy,
+            wz,
+            thickness,
+            maxAge,
+            outerColor,
+            jaggedAmp * 0.32
+          );
+          // Intense blazing pure-white inner lightning core
+          spawnThickBeamSegment(
+            prevX,
+            prevY,
+            prevZ,
+            wx,
+            wy,
+            wz,
+            thickness * 0.52,
+            maxAge * 0.92,
+            innerColor,
+            jaggedAmp * 0.22
+          );
+
+          // Crisp outward branching fork snapping off alternating bends
+          if (q >= 0.8 && b < 2 && s % 2 === 0 && s < segCount) {
+            const forkRad = rad + 0.42 + Math.random() * 0.42;
+            const forkAngle = angle + (Math.random() - 0.35) * 0.38 * sweepSign;
+            _tmpB.set(
+              Math.sin(forkAngle) * forkRad,
+              yLocal + (Math.random() - 0.5) * 0.48,
+              Math.cos(forkAngle) * forkRad
+            );
+            _tmpB.applyQuaternion(_tmpQuat);
+            const fx = anchorX + _tmpB.x;
+            const fy = anchorY + _tmpB.y;
+            const fz = anchorZ + _tmpB.z;
+            spawnThickBeamSegment(
+              wx,
+              wy,
+              wz,
+              fx,
+              fy,
+              fz,
+              thickness * 0.48,
+              maxAge * 0.85,
+              b === 0 ? 0x7dd3fc : 0xfde047,
+              0.08
+            );
+            spawnBoltBetween(wx, wy, wz, fx, fy, fz, 0.16, 0.18, 0.06, 'white_scribble');
+          }
+        }
+
+        prevX = wx;
+        prevY = wy;
+        prevZ = wz;
+      }
+
+      // Razor-fine crackling anime filament & white scribble lightning across the slash chord
+      spawnBoltBetween(firstX, firstY, firstZ, prevX, prevY, prevZ, 0.38, 0.24, 0.24, 'yellow_blue');
       if (b === 0) {
-        spawnSumiEZigZagSpark(sx, sy + 0.08, sz, ex, ey + 0.08, ez, 0.95, 0.22, 0.06);
+        spawnBoltBetween(
+          firstX,
+          firstY + 0.06,
+          firstZ,
+          prevX,
+          prevY + 0.06,
+          prevZ,
+          0.42,
+          0.22,
+          0.28,
+          'white_scribble'
+        );
+        spawnSumiEZigZagSpark(
+          firstX,
+          firstY + 0.08,
+          firstZ,
+          prevX,
+          prevY + 0.08,
+          prevZ,
+          1.05,
+          0.24,
+          0.08
+        );
       }
     }
   };
@@ -2835,6 +2948,15 @@ export function createThunderCombatVfxSystem(scene: THREE.Scene): ThunderCombatV
   ) => {
     const q = qualityScale(quality);
     if (q <= 0) return;
+
+    const normQuality: UkiyoeSlashQuality =
+      quality === 'desligada'
+        ? 'desativado'
+        : quality === 'baixa'
+        ? 'baixa'
+        : 'alta';
+    // Crisp Kimetsu no Yaiba electric golden-white spiky contact starburst right on impact!
+    ukiyoeSlashPool.emitImpactStarburst(hitPos, 1.12, normQuality);
 
     // 1. Burst of yellow, electric-blue, white & ink-black thunder sparks on impact
     const sparkCount = Math.max(6, Math.round(18 * q));
@@ -3862,6 +3984,8 @@ export function createThunderCombatVfxSystem(scene: THREE.Scene): ThunderCombatV
       c.mesh.rotation.y += c.spinRate * step;
       c.mat.opacity = Math.min(1, (1 - t) * 1.45);
     }
+
+    ukiyoeSlashPool.update(step);
   };
 
   return {
@@ -3873,6 +3997,7 @@ export function createThunderCombatVfxSystem(scene: THREE.Scene): ThunderCombatV
     update,
     dispose: () => {
       scene.remove(root);
+      ukiyoeSlashPool.dispose();
       sparkGeo.dispose();
       sparkMat.dispose();
       outlineBoltLayer.geo.dispose();

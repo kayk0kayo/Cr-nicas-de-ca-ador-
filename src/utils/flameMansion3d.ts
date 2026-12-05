@@ -6,6 +6,11 @@ import {
   createStoneToroWindowTexture,
 } from './textures';
 import { batchStaticGroupByMaterial } from './meshBatcher';
+import {
+  computeComboSlashPose,
+  createUkiyoeSlashPool,
+  type UkiyoeSlashQuality,
+} from './ukiyoeSlashVfx';
 
 export const FLAME_MANSION_ID = 7;
 export const FLAME_MANSION_CENTER: Vec2XZ = { x: -1500, z: 0 }; // 1,500m (1.5 km) straight West of Village 1
@@ -1040,6 +1045,8 @@ export function createFlameCombatVfxSystem(scene: THREE.Scene): FlameCombatVfxSy
   root.name = 'FlameCombatVfxRoot';
   scene.add(root);
 
+  const ukiyoeSlashPool = createUkiyoeSlashPool(root, 'flame', 16, 12);
+
   const crescentTex = createFlameCrescentTexture();
   const crescentGeo = new THREE.PlaneGeometry(3.35, 3.35);
   crescentGeo.rotateX(-Math.PI * 0.5);
@@ -1585,43 +1592,16 @@ export function createFlameCombatVfxSystem(scene: THREE.Scene): FlameCombatVfxSy
     quality = 'alta'
   ) => {
     const yaw = Math.atan2(fwd.x, fwd.z);
-    const roll = isHeavy ? 0.16 : comboStep === 2 ? -0.42 : comboStep === 3 ? 0.48 : 0.2;
-    const sweepSign = comboStep % 2 === 0 ? -1 : 1;
+    const pose = computeComboSlashPose(comboStep, isHeavy);
+    const roll = pose.roll;
+    const sweepSign = pose.sweepDir;
+    const normQuality: UkiyoeSlashQuality =
+      quality === 'baixa' ? 'baixa' : quality === 'media' ? 'media' : 'alta';
 
-    // 1st Flame Slash Crescent Cut (Primary Black-Outlined Demon Slayer Blade Arc)
-    spawnCrescent(
-      origin.x + fwd.x * 1.48,
-      origin.y + 1.16,
-      origin.z + fwd.z * 1.48,
-      yaw,
-      roll,
-      0,
-      isHeavy ? 1.06 : 0.82,
-      isHeavy ? 2.42 : 1.74,
-      isHeavy ? 0.44 : 0.34,
-      sweepSign * 8.4,
-      0xffffff,
-      fwd.x * (isHeavy ? 3.8 : 2.2),
-      fwd.z * (isHeavy ? 3.8 : 2.2)
-    );
-    // 2nd Flame Slash Crescent Cut (Layered Secondary Black-Outlined Cut Arc)
-    spawnCrescent(
-      origin.x + fwd.x * 1.76 + right.x * sweepSign * 0.28,
-      origin.y + 1.02,
-      origin.z + fwd.z * 1.76 + right.z * sweepSign * 0.28,
-      yaw + sweepSign * 0.16,
-      -roll * 0.65 + sweepSign * 0.24,
-      0.12,
-      isHeavy ? 0.96 : 0.72,
-      isHeavy ? 2.18 : 1.56,
-      isHeavy ? 0.4 : 0.3,
-      -sweepSign * 9.0,
-      0xfef08a,
-      fwd.x * (isHeavy ? 4.2 : 2.6),
-      fwd.z * (isHeavy ? 4.2 : 2.6)
-    );
+    // 1. Sculptural 3D Ukiyo-e Sumi-e Flame Brushstroke Arc (with combo-varied angle & animated brush sweep)
+    ukiyoeSlashPool.emitBasicSlash(origin, fwd, right, isHeavy, comboStep, normQuality);
 
-    if (isHeavy) {
+    if (isHeavy || comboStep === 4) {
       spawnDodgePlume(
         origin.x + fwd.x * 1.7,
         origin.y + 0.18,
@@ -1651,36 +1631,44 @@ export function createFlameCombatVfxSystem(scene: THREE.Scene): FlameCombatVfxSy
       );
     }
 
-    // Black-outlined scorched embers & hot sparks burst from impact arc
-    const outlinedCount = quality === 'baixa' ? 6 : isHeavy ? 14 : 10;
+    // Black-outlined scorched embers & hot sparks aligned along the combo cut plane
+    const outlinedCount = quality === 'baixa' ? 7 : isHeavy || comboStep === 4 ? 15 : 11;
+    const sinTilt = Math.sin(roll);
+    const cosTilt = Math.cos(roll);
     for (let i = 0; i < outlinedCount; i++) {
       const arcFrac = outlinedCount > 1 ? i / (outlinedCount - 1) - 0.5 : 0;
-      const lat = arcFrac * (isHeavy ? 2.2 : 1.7) * sweepSign;
+      const lat = arcFrac * (isHeavy ? 2.4 : 1.95) * sweepSign;
+      const tiltY = -lat * sinTilt * 0.65;
+      const latHoriz = lat * cosTilt;
       const tint = OUTLINED_EMBER_TINTS[i % OUTLINED_EMBER_TINTS.length];
       spawnOutlinedEmber(
-        origin.x + fwd.x * (1.1 + Math.random() * 1.35) + right.x * lat,
-        origin.y + 0.78 + Math.random() * 0.72 + arcFrac * roll * 0.7,
-        origin.z + fwd.z * (1.1 + Math.random() * 1.35) + right.z * lat,
-        fwd.x * (2.6 + Math.random() * 3.2) + right.x * (lat * 1.3 + (Math.random() - 0.5) * 1.5),
-        1.1 + Math.random() * 2.5,
-        fwd.z * (2.6 + Math.random() * 3.2) + right.z * (lat * 1.3 + (Math.random() - 0.5) * 1.5),
-        (isHeavy ? 0.96 : 0.76) + Math.random() * 0.35,
-        0.32 + Math.random() * 0.24,
+        origin.x + fwd.x * (1.1 + Math.random() * 1.45) + right.x * latHoriz,
+        origin.y + pose.yOffset - 0.12 + tiltY + (Math.random() - 0.5) * 0.38,
+        origin.z + fwd.z * (1.1 + Math.random() * 1.45) + right.z * latHoriz,
+        fwd.x * (2.6 + Math.random() * 3.2) + right.x * (latHoriz * 1.35 + (Math.random() - 0.5) * 1.4),
+        1.1 + Math.random() * 2.4 + tiltY * 1.15,
+        fwd.z * (2.6 + Math.random() * 3.2) + right.z * (latHoriz * 1.35 + (Math.random() - 0.5) * 1.4),
+        (isHeavy ? 0.98 : 0.78) + Math.random() * 0.34,
+        0.34 + Math.random() * 0.24,
         2.4,
         tint
       );
     }
 
-    const sparkCount = quality === 'baixa' ? 8 : isHeavy ? 22 : 14;
+    const sparkCount = quality === 'baixa' ? 8 : isHeavy || comboStep === 4 ? 22 : 14;
     for (let i = 0; i < sparkCount; i++) {
-      const spread = (Math.random() - 0.5) * 2.6;
+      const arcFrac = sparkCount > 1 ? i / (sparkCount - 1) - 0.5 : 0;
+      const lat = arcFrac * (isHeavy ? 2.3 : 1.85) * sweepSign;
+      const tiltY = -lat * sinTilt * 0.65;
+      const latHoriz = lat * cosTilt;
+      const spread = (Math.random() - 0.5) * 2.2;
       spawnEmber(
-        origin.x + fwd.x * (0.9 + Math.random() * 1.9) + right.x * (Math.random() - 0.5) * 1.6,
-        origin.y + 0.72 + Math.random() * 1.05,
-        origin.z + fwd.z * (0.9 + Math.random() * 1.9) + right.z * (Math.random() - 0.5) * 1.6,
-        fwd.x * (3.0 + Math.random() * 3.8) + right.x * spread,
-        1.4 + Math.random() * 3.4,
-        fwd.z * (3.0 + Math.random() * 3.8) + right.z * spread,
+        origin.x + fwd.x * (0.9 + Math.random() * 1.85) + right.x * latHoriz,
+        origin.y + pose.yOffset - 0.14 + tiltY + (Math.random() - 0.5) * 0.46,
+        origin.z + fwd.z * (0.9 + Math.random() * 1.85) + right.z * latHoriz,
+        fwd.x * (3.0 + Math.random() * 3.8) + right.x * (latHoriz * 1.2 + spread * 0.6),
+        1.4 + Math.random() * 3.2 + tiltY * 1.0,
+        fwd.z * (3.0 + Math.random() * 3.8) + right.z * (latHoriz * 1.2 + spread * 0.6),
         isHeavy ? 1.15 : 0.85,
         0.34 + Math.random() * 0.34,
         2.3
@@ -1692,10 +1680,31 @@ export function createFlameCombatVfxSystem(scene: THREE.Scene): FlameCombatVfxSy
     pos,
     quality = 'alta'
   ) => {
-    spawnRing(pos.x, pos.y, pos.z, 0.35, 2.45, 0.38, 0xf97316, Math.random() * 0.4, Math.random() * 0.4, 1.4, 4.8);
-    spawnRing(pos.x, pos.y + 0.12, pos.z, 0.25, 1.8, 0.3, 0xfef08a, -0.25, 0.25, 1.8, -5.2);
+    const normQuality: UkiyoeSlashQuality =
+      quality === 'baixa' ? 'baixa' : quality === 'media' ? 'media' : 'alta';
+    // Crisp Kimetsu no Yaiba fiery golden-white spiky contact starburst right on impact!
+    ukiyoeSlashPool.emitImpactStarburst(pos, 1.14, normQuality);
+    spawnRing(pos.x, pos.y, pos.z, 0.35, 2.45, 0.34, 0xf97316, Math.random() * 0.4, Math.random() * 0.4, 1.4, 4.8);
+    spawnRing(pos.x, pos.y + 0.12, pos.z, 0.25, 1.8, 0.28, 0xfef08a, -0.25, 0.25, 1.8, -5.2);
     spawnDodgePlume(pos.x, pos.y - 0.25, pos.z, Math.random() * Math.PI * 2, 0.16, 0.52, 1.25, 0.34, 0, 1.65, 0, 0xfff5d6);
-    const count = quality === 'baixa' ? 12 : 24;
+    const outlinedImpact = quality === 'baixa' ? 4 : 8;
+    for (let i = 0; i < outlinedImpact; i++) {
+      const a = (i / outlinedImpact) * Math.PI * 2 + Math.random() * 0.5;
+      const spd = 2.6 + Math.random() * 4.0;
+      spawnOutlinedEmber(
+        pos.x,
+        pos.y,
+        pos.z,
+        Math.cos(a) * spd,
+        1.8 + Math.random() * 3.4,
+        Math.sin(a) * spd,
+        0.74 + Math.random() * 0.38,
+        0.32 + Math.random() * 0.22,
+        2.6,
+        OUTLINED_EMBER_TINTS[i % OUTLINED_EMBER_TINTS.length]
+      );
+    }
+    const count = quality === 'baixa' ? 10 : 20;
     for (let i = 0; i < count; i++) {
       const a = Math.random() * Math.PI * 2;
       const spd = 2.4 + Math.random() * 5.0;
@@ -2302,6 +2311,7 @@ export function createFlameCombatVfxSystem(scene: THREE.Scene): FlameCombatVfxSy
       tr.mesh.scale.set(sx, Math.max(0.06, sy), 1);
       tr.mat.opacity = t < 0.12 ? t / 0.12 : Math.max(0, 1 - (t - 0.12) / 0.88);
     }
+    ukiyoeSlashPool.update(step);
   };
 
   return {
@@ -2314,6 +2324,7 @@ export function createFlameCombatVfxSystem(scene: THREE.Scene): FlameCombatVfxSy
     update,
     dispose: () => {
       scene.remove(root);
+      ukiyoeSlashPool.dispose();
       crescentGeo.dispose();
       crescentTex.dispose();
       crescents.forEach((c) => c.mat.dispose());

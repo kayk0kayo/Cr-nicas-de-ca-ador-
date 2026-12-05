@@ -17,7 +17,7 @@ const LOADING_TIPS: readonly string[] = [
   'Use a esquiva no momento certo para escapar de investidas pesadas sem drenar toda a sua estamina.',
 ];
 
-export const WorldLoadingScreen: React.FC<WorldLoadingScreenProps> = ({
+export const WorldLoadingScreen: React.FC<WorldLoadingScreenProps> = React.memo(({
   visible,
   fadingOut,
   progress,
@@ -172,4 +172,4 @@ export const WorldLoadingScreen: React.FC<WorldLoadingScreenProps> = ({
       </div>
     </div>
   );
-};
+});

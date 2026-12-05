@@ -6,6 +6,11 @@ import {
   createStoneToroWindowTexture,
 } from './textures';
 import { batchStaticGroupByMaterial } from './meshBatcher';
+import {
+  computeComboSlashPose,
+  createUkiyoeSlashPool,
+  type UkiyoeSlashQuality,
+} from './ukiyoeSlashVfx';
 
 export const WATER_HOUSE_ID = 8;
 export const WATER_HOUSE_CENTER: Vec2XZ = { x: 0, z: 1500 }; // 1,500m (1.5 km) straight South (+Z) of Village 1
@@ -968,6 +973,8 @@ export function createWaterCombatVfxSystem(scene: THREE.Scene): WaterCombatVfxSy
   root.name = 'WaterCombatVfxRoot';
   scene.add(root);
 
+  const ukiyoeSlashPool = createUkiyoeSlashPool(root, 'water', 16, 12);
+
   const crescentTex = createUkiyoeWaterCrescentTexture();
   const crescentGeo = new THREE.PlaneGeometry(3.35, 3.35);
   crescentGeo.rotateX(-Math.PI * 0.5);
@@ -1512,43 +1519,16 @@ export function createWaterCombatVfxSystem(scene: THREE.Scene): WaterCombatVfxSy
     quality = 'alta'
   ) => {
     const yaw = Math.atan2(fwd.x, fwd.z);
-    const roll = isHeavy ? 0.14 : comboStep === 2 ? -0.45 : comboStep === 3 ? 0.48 : 0.16;
-    const sweepSign = comboStep % 2 === 0 ? -1 : 1;
+    const pose = computeComboSlashPose(comboStep, isHeavy);
+    const roll = pose.roll;
+    const sweepSign = pose.sweepDir;
+    const normQuality: UkiyoeSlashQuality =
+      quality === 'baixa' ? 'baixa' : quality === 'media' ? 'media' : 'alta';
 
-    // 1st Water Slash Crescent Cut (Primary Black-Outlined Ukiyo-e Blade Arc)
-    spawnCrescent(
-      origin.x + fwd.x * 1.45,
-      origin.y + 1.15,
-      origin.z + fwd.z * 1.45,
-      yaw,
-      roll,
-      0,
-      isHeavy ? 1.02 : 0.78,
-      isHeavy ? 2.3 : 1.66,
-      isHeavy ? 0.44 : 0.34,
-      sweepSign * 8.0,
-      0xffffff,
-      fwd.x * (isHeavy ? 3.6 : 2.0),
-      fwd.z * (isHeavy ? 3.6 : 2.0)
-    );
-    // 2nd Water Slash Crescent Cut (Layered Secondary Black-Outlined Wave Cut)
-    spawnCrescent(
-      origin.x + fwd.x * 1.72 + right.x * sweepSign * 0.26,
-      origin.y + 1.02,
-      origin.z + fwd.z * 1.72 + right.z * sweepSign * 0.26,
-      yaw + sweepSign * 0.16,
-      -roll * 0.65 + sweepSign * 0.24,
-      0.12,
-      isHeavy ? 0.92 : 0.7,
-      isHeavy ? 2.06 : 1.48,
-      isHeavy ? 0.4 : 0.3,
-      -sweepSign * 8.6,
-      0xe0f2fe,
-      fwd.x * (isHeavy ? 4.0 : 2.4),
-      fwd.z * (isHeavy ? 4.0 : 2.4)
-    );
+    // 1. Sculptural 3D Ukiyo-e Sumi-e Water Brushstroke Arc (with combo-varied angle & animated brush sweep)
+    ukiyoeSlashPool.emitBasicSlash(origin, fwd, right, isHeavy, comboStep, normQuality);
 
-    if (isHeavy) {
+    if (isHeavy || comboStep === 4) {
       spawnDodgePlume(
         origin.x + fwd.x * 1.7,
         origin.y + 0.22,
@@ -1578,38 +1558,44 @@ export function createWaterCombatVfxSystem(scene: THREE.Scene): WaterCombatVfxSy
       );
     }
 
-    // Black-outlined water splashes & rich velocity-stretched droplets
-    const outlinedCount = quality === 'baixa' ? 6 : isHeavy ? 14 : 10;
+    // Black-outlined Ukiyo-e water splashes & velocity-stretched droplets aligned with the combo slash angle
+    const outlinedCount = quality === 'baixa' ? 7 : isHeavy || comboStep === 4 ? 15 : 11;
+    const sinTilt = Math.sin(roll);
+    const cosTilt = Math.cos(roll);
     for (let i = 0; i < outlinedCount; i++) {
       const arcFrac = outlinedCount > 1 ? i / (outlinedCount - 1) - 0.5 : 0;
-      const lat = arcFrac * (isHeavy ? 2.2 : 1.7) * sweepSign;
+      const lat = arcFrac * (isHeavy ? 2.4 : 1.95) * sweepSign;
+      const tiltY = -lat * sinTilt * 0.65;
+      const latHoriz = lat * cosTilt;
       const tint = OUTLINED_WATER_TINTS[i % OUTLINED_WATER_TINTS.length];
       spawnOutlinedWaterParticle(
-        origin.x + fwd.x * (1.05 + Math.random() * 1.35) + right.x * lat,
-        origin.y + 0.78 + Math.random() * 0.72 + arcFrac * roll * 0.7,
-        origin.z + fwd.z * (1.05 + Math.random() * 1.35) + right.z * lat,
-        fwd.x * (2.6 + Math.random() * 3.4) + right.x * (lat * 1.3 + (Math.random() - 0.5) * 1.5),
-        1.1 + Math.random() * 2.5,
-        fwd.z * (2.6 + Math.random() * 3.4) + right.z * (lat * 1.3 + (Math.random() - 0.5) * 1.5),
-        (isHeavy ? 0.96 : 0.76) + Math.random() * 0.35,
-        0.32 + Math.random() * 0.24,
+        origin.x + fwd.x * (1.1 + Math.random() * 1.45) + right.x * latHoriz,
+        origin.y + pose.yOffset - 0.12 + tiltY + (Math.random() - 0.5) * 0.38,
+        origin.z + fwd.z * (1.1 + Math.random() * 1.45) + right.z * latHoriz,
+        fwd.x * (2.6 + Math.random() * 3.4) + right.x * (latHoriz * 1.35 + (Math.random() - 0.5) * 1.4),
+        1.0 + Math.random() * 2.4 + tiltY * 1.2,
+        fwd.z * (2.6 + Math.random() * 3.4) + right.z * (latHoriz * 1.35 + (Math.random() - 0.5) * 1.4),
+        (isHeavy ? 0.98 : 0.78) + Math.random() * 0.34,
+        0.34 + Math.random() * 0.24,
         6.8,
         tint
       );
     }
 
-    const count = quality === 'baixa' ? 10 : isHeavy ? 26 : 16;
+    const count = quality === 'baixa' ? 10 : isHeavy || comboStep === 4 ? 26 : 16;
     for (let i = 0; i < count; i++) {
       const arcFrac = count > 1 ? i / (count - 1) - 0.5 : 0;
-      const lat = arcFrac * (isHeavy ? 2.4 : 1.85) * sweepSign;
-      const spread = (Math.random() - 0.5) * 2.4;
+      const lat = arcFrac * (isHeavy ? 2.5 : 2.0) * sweepSign;
+      const tiltY = -lat * sinTilt * 0.7;
+      const latHoriz = lat * cosTilt;
+      const spread = (Math.random() - 0.5) * 2.2;
       spawnDrop(
-        origin.x + fwd.x * (0.95 + Math.random() * 1.75) + right.x * lat,
-        origin.y + 0.78 + Math.random() * 0.95 + arcFrac * roll * 0.8,
-        origin.z + fwd.z * (0.95 + Math.random() * 1.75) + right.z * lat,
-        fwd.x * (3.4 + Math.random() * 4.4) + right.x * (lat * 1.4 + spread * 0.6),
-        1.5 + Math.random() * 3.4,
-        fwd.z * (3.4 + Math.random() * 4.4) + right.z * (lat * 1.4 + spread * 0.6),
+        origin.x + fwd.x * (0.95 + Math.random() * 1.75) + right.x * latHoriz,
+        origin.y + pose.yOffset - 0.1 + tiltY + (Math.random() - 0.5) * 0.48,
+        origin.z + fwd.z * (0.95 + Math.random() * 1.75) + right.z * latHoriz,
+        fwd.x * (3.4 + Math.random() * 4.4) + right.x * (latHoriz * 1.4 + spread * 0.55),
+        1.4 + Math.random() * 3.2 + tiltY * 1.1,
+        fwd.z * (3.4 + Math.random() * 4.4) + right.z * (latHoriz * 1.4 + spread * 0.55),
         (isHeavy ? 1.3 : 1.0) + Math.random() * 0.4,
         0.34 + Math.random() * 0.3,
         10.5,
@@ -1625,7 +1611,28 @@ export function createWaterCombatVfxSystem(scene: THREE.Scene): WaterCombatVfxSy
     pos,
     quality = 'alta'
   ) => {
-    spawnRing(pos.x, pos.y, pos.z, 0.35, 2.45, 0.34, 0x38bdf8, Math.random() * 0.3, Math.random() * 0.3, 1.0, 4.4);
+    const normQuality: UkiyoeSlashQuality =
+      quality === 'baixa' ? 'baixa' : quality === 'media' ? 'media' : 'alta';
+    // Crisp Kimetsu no Yaiba golden-white spiky contact starburst right on impact!
+    ukiyoeSlashPool.emitImpactStarburst(pos, 1.08, normQuality);
+    spawnRing(pos.x, pos.y, pos.z, 0.35, 2.45, 0.32, 0x38bdf8, Math.random() * 0.3, Math.random() * 0.3, 1.0, 4.4);
+    const outlinedImpact = quality === 'baixa' ? 4 : 7;
+    for (let i = 0; i < outlinedImpact; i++) {
+      const a = (i / outlinedImpact) * Math.PI * 2 + Math.random() * 0.5;
+      const spd = 2.6 + Math.random() * 3.8;
+      spawnOutlinedWaterParticle(
+        pos.x,
+        pos.y,
+        pos.z,
+        Math.cos(a) * spd,
+        1.6 + Math.random() * 3.2,
+        Math.sin(a) * spd,
+        0.72 + Math.random() * 0.36,
+        0.3 + Math.random() * 0.2,
+        7.5,
+        OUTLINED_WATER_TINTS[i % OUTLINED_WATER_TINTS.length]
+      );
+    }
     const count = quality === 'baixa' ? 7 : 14;
     for (let i = 0; i < count; i++) {
       const a = Math.random() * Math.PI * 2;
@@ -2192,10 +2199,12 @@ export function createWaterCombatVfxSystem(scene: THREE.Scene): WaterCombatVfxSy
       outlinedWaterMesh.instanceMatrix.needsUpdate = true;
       if (outlinedWaterMesh.instanceColor) outlinedWaterMesh.instanceColor.needsUpdate = true;
     }
+    ukiyoeSlashPool.update(safeDt);
   };
 
   const dispose = () => {
     scene.remove(root);
+    ukiyoeSlashPool.dispose();
     crescentTex.dispose();
     crescentGeo.dispose();
     crescents.forEach((s) => s.mat.dispose());

@@ -12,6 +12,7 @@ export default defineConfig(() => {
       },
     },
     optimizeDeps: {
+      holdUntilCrawlEnd: false,
       include: ['react', 'react-dom', 'react-dom/client', 'three', 'lucide-react', 'motion/react'],
     },
     server: {

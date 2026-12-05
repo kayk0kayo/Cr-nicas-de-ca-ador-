@@ -33,7 +33,7 @@ const CATEGORY_LABELS: Record<MapMarkerCategory, string> = {
   custom: 'Pin no Mapa',
 };
 
-export const MapMarkerPanel: React.FC<MapMarkerPanelProps> = ({
+export const MapMarkerPanel: React.FC<MapMarkerPanelProps> = React.memo(({
   activeMarker,
   playerPos,
   onClearMarker,
@@ -68,7 +68,7 @@ export const MapMarkerPanel: React.FC<MapMarkerPanelProps> = ({
           <button
             type="button"
             onClick={onClearMarker}
-            className="woodblock-btn px-2.5 py-1 bg-[#8B1E24] text-[#F5ECD9] text-[11px] font-extrabold cursor-pointer shrink-0"
+            className="woodblock-btn px-2.5 py-1 bg-[#8B1E24] text-[#F5ECD9] text-[11px] font-extrabold cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-[#C5A059] focus-visible:outline-offset-1"
           >
             ✕ Desativar Marcador
           </button>
@@ -122,7 +122,7 @@ export const MapMarkerPanel: React.FC<MapMarkerPanelProps> = ({
       )}
     </div>
   );
-};
+});
 
 interface MapMarkerHudCompassProps {
   marker: MapMarkerData;
@@ -131,7 +131,7 @@ interface MapMarkerHudCompassProps {
   onOpenMap: () => void;
 }
 
-export const MapMarkerHudCompass: React.FC<MapMarkerHudCompassProps> = ({
+export const MapMarkerHudCompass: React.FC<MapMarkerHudCompassProps> = React.memo(({
   marker,
   hudRefs,
   onClearMarker,
@@ -147,7 +147,7 @@ export const MapMarkerHudCompass: React.FC<MapMarkerHudCompassProps> = ({
           type="button"
           onClick={onOpenMap}
           title="Abrir Mapa"
-          className="flex items-center gap-2 cursor-pointer text-left min-w-0"
+          className="flex items-center gap-2 cursor-pointer text-left min-w-0 focus-visible:outline-2 focus-visible:outline-[#C5A059] focus-visible:outline-offset-1"
         >
           <span
             className="inline-flex items-center justify-center w-6 h-6 bg-[#121316] border border-[#C5A059] shrink-0"
@@ -206,11 +206,11 @@ export const MapMarkerHudCompass: React.FC<MapMarkerHudCompassProps> = ({
           type="button"
           onClick={onClearMarker}
           title="Desativar Marcador"
-          className="woodblock-btn px-1.5 py-0.5 bg-[#8B1E24] text-[#F5ECD9] text-[10px] font-extrabold cursor-pointer shrink-0"
+          className="woodblock-btn px-1.5 py-0.5 bg-[#8B1E24] text-[#F5ECD9] text-[10px] font-extrabold cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-[#C5A059] focus-visible:outline-offset-1"
         >
           ✕
         </button>
       </div>
     </div>
   );
-};
+});

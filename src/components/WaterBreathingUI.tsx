@@ -42,7 +42,7 @@ interface WaterRadialWheelProps {
   currentBreath: number;
 }
 
-export const WaterRadialWheel: React.FC<WaterRadialWheelProps> = ({
+export const WaterRadialWheel: React.FC<WaterRadialWheelProps> = React.memo(({
   visible,
   hoveredFormIndex,
   attributes,
@@ -192,7 +192,7 @@ export const WaterRadialWheel: React.FC<WaterRadialWheelProps> = ({
       </div>
     </div>
   );
-};
+});
 
 // ============================================================================
 // 2. PC KEYBOARD SKILL BAR (Keys 1..9 + 0 for 10th Form Ultimate)
@@ -206,7 +206,7 @@ interface WaterPcSkillBarProps {
   onTriggerForm: (formIndex: number) => void;
 }
 
-export const WaterPcSkillBar: React.FC<WaterPcSkillBarProps> = ({
+export const WaterPcSkillBar: React.FC<WaterPcSkillBarProps> = React.memo(({
   visible,
   attributes,
   cooldowns,
@@ -247,7 +247,7 @@ export const WaterPcSkillBar: React.FC<WaterPcSkillBarProps> = ({
                   )})`
             }
             onClick={() => onTriggerForm(form.index)}
-            className={`relative w-8 h-9 sm:w-9 sm:h-10 border flex flex-col items-center justify-center transition-transform cursor-pointer ${
+            className={`relative w-8 h-9 sm:w-9 sm:h-10 border flex flex-col items-center justify-center transition-transform cursor-pointer focus-visible:outline-2 focus-visible:outline-[#C5A059] focus-visible:outline-offset-1 ${
               isActive
                 ? 'bg-[#0284c7] border-[#e0f2fe] text-[#f0f9ff] scale-105'
                 : !unlocked
@@ -259,14 +259,14 @@ export const WaterPcSkillBar: React.FC<WaterPcSkillBarProps> = ({
                 : 'bg-[#0c1a2a] border-[#075985] text-[#bae6fd]/60'
             }`}
           >
-            <span className="text-[9px] font-black leading-none text-[#7dd3fc]">
+            <span className="text-[9px] font-black font-mono-tabular leading-none text-[#7dd3fc]">
               {form.pcKey}
             </span>
-            <span className="text-[8px] font-bold leading-tight mt-0.5 truncate max-w-[30px]">
+            <span className="text-[8px] font-bold font-mono-tabular leading-tight mt-0.5 truncate max-w-[30px]">
               {unlocked ? (form.isUltimate ? 'ULT' : `${form.index}ª`) : '🔒'}
             </span>
             {cd > 0.05 && (
-              <div className="absolute inset-0 bg-[#071320]/85 flex items-center justify-center text-[9px] font-black text-[#38bdf8]">
+              <div className="absolute inset-0 bg-[#071320]/85 flex items-center justify-center text-[9px] font-black font-mono-tabular text-[#38bdf8]">
                 {cd.toFixed(0)}
               </div>
             )}
@@ -275,7 +275,7 @@ export const WaterPcSkillBar: React.FC<WaterPcSkillBarProps> = ({
       })}
     </div>
   );
-};
+});
 
 // ============================================================================
 // 3. COMPACT WATER TRIAL TRACKER HUD
@@ -286,7 +286,7 @@ interface WaterTrialTrackerProps {
   onDismiss?: () => void;
 }
 
-export const WaterTrialTracker: React.FC<WaterTrialTrackerProps> = ({
+export const WaterTrialTracker: React.FC<WaterTrialTrackerProps> = React.memo(({
   progress,
   learnedWater,
   onDismiss,
@@ -323,7 +323,7 @@ export const WaterTrialTracker: React.FC<WaterTrialTrackerProps> = ({
               onClick={onDismiss}
               aria-label="Fechar"
               title="Fechar pop-up"
-              className="px-1 py-0.2 bg-[#8B1E24] hover:bg-[#a6262d] text-[#f8fafc] border border-[#121316] text-[9px] font-black leading-none cursor-pointer"
+              className="px-1 py-0.2 bg-[#8B1E24] hover:bg-[#a6262d] text-[#f8fafc] border border-[#121316] text-[9px] font-black leading-none cursor-pointer focus-visible:outline-2 focus-visible:outline-[#C5A059] focus-visible:outline-offset-1"
             >
               ✕
             </button>
@@ -341,7 +341,7 @@ export const WaterTrialTracker: React.FC<WaterTrialTrackerProps> = ({
       </div>
     </div>
   );
-};
+});
 
 // ============================================================================
 // 4. MESTRE DA ÁGUA DIALOGUE & TRAINING MODAL
@@ -363,7 +363,7 @@ interface WaterMasterModalProps {
   onRevealMizuchiRuinHint?: () => void;
 }
 
-export const WaterMasterModal: React.FC<WaterMasterModalProps> = ({
+export const WaterMasterModal: React.FC<WaterMasterModalProps> = React.memo(({
   open,
   onClose,
   coins,
@@ -421,7 +421,7 @@ export const WaterMasterModal: React.FC<WaterMasterModalProps> = ({
             onClick={onClose}
             aria-label="Fechar"
             title="Fechar"
-            className="woodblock-btn px-2.5 py-1 bg-[#8B1E24] text-[#e0f2fe] text-xs font-extrabold cursor-pointer shrink-0"
+            className="woodblock-btn px-2.5 py-1 bg-[#8B1E24] text-[#e0f2fe] text-xs font-extrabold cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-[#C5A059] focus-visible:outline-offset-1"
           >
             ✕
           </button>
@@ -652,4 +652,4 @@ export const WaterMasterModal: React.FC<WaterMasterModalProps> = ({
       </div>
     </ManagedWindowPortal>
   );
-};
+});

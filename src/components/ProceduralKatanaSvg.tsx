@@ -1,4 +1,4 @@
-import React, { useId } from 'react';
+import React, { useId, useMemo } from 'react';
 import { KatanaProceduralSpec } from '../types/game';
 
 interface ProceduralKatanaSvgProps {
@@ -162,7 +162,7 @@ function buildShinogiJiPath(
   return `M${tsubaX + 5},${spineStartY.toFixed(1)} Q${midX.toFixed(1)},${spineMidY.toFixed(1)} ${bladeEndX.toFixed(1)},${tipPointY.toFixed(1)} L${(tipStartX + 1.5).toFixed(1)},${shinogiYokoteY.toFixed(1)} Q${midX.toFixed(1)},${shinogiMidY.toFixed(1)} ${tsubaX + 5},${shinogiStartY.toFixed(1)} Z`;
 }
 
-export const ProceduralKatanaSvg: React.FC<ProceduralKatanaSvgProps> = ({
+export const ProceduralKatanaSvg: React.FC<ProceduralKatanaSvgProps> = React.memo(({
   spec,
   variant = 'showcase',
   className = 'w-full h-14',
@@ -174,61 +174,101 @@ export const ProceduralKatanaSvg: React.FC<ProceduralKatanaSvgProps> = ({
   const goldGradId = `kgold-${uid}`;
   const bladeClipId = `kclip-${uid}`;
 
-  // Proportional dimensions normalized around [1.02m .. 1.40m] blade range
-  const lengthRatio = Math.max(0.7, Math.min(1.06, (spec.bladeLength - 0.85) / 0.48));
-  const hiltPx = 41 + (spec.hiltLength - 0.27) * 135;
-  const tsubaX = 16 + hiltPx;
-  const bladeLenPx = 109 + lengthRatio * 55;
-  const bladeEndX = Math.min(243, tsubaX + bladeLenPx);
-  const halfW = Math.max(4.6, Math.min(9.2, spec.bladeWidth * 188));
-  const curvePx = spec.isBundledStaves ? 0 : spec.bladeCurvature * 208;
-  const tipStartX = bladeEndX - (bladeEndX - tsubaX) * Math.max(0.075, spec.tipLengthFraction);
-
-  const baseY = 27.5;
-  const spineStartY = baseY - halfW * 0.74;
-  const spineMidY = spineStartY - curvePx * 0.34;
-  const spineEndY = spineStartY - curvePx;
-  const edgeStartY = baseY + halfW * 0.9;
-  const edgeTipStartY = edgeStartY - curvePx * 0.92;
-  const midX = tsubaX + (bladeEndX - tsubaX) * 0.5;
-
-  const bladeBodyPath = buildBladeMoldPath(
-    spec.bladeMold,
+  const {
+    hiltPx,
     tsubaX,
     bladeEndX,
-    tipStartX,
-    baseY,
     halfW,
-    curvePx
-  );
+    curvePx,
+    baseY,
+    midX,
+    bladeBodyPath,
+    shinogiJiPath,
+    shinogiRidgePath,
+    yokotePath,
+    hamonPath,
+    boHiPath,
+  } = useMemo(() => {
+    // Proportional dimensions normalized around [1.02m .. 1.40m] blade range
+    const lengthRatio = Math.max(0.7, Math.min(1.06, (spec.bladeLength - 0.85) / 0.48));
+    const computedHiltPx = 41 + (spec.hiltLength - 0.27) * 135;
+    const computedTsubaX = 16 + computedHiltPx;
+    const bladeLenPx = 109 + lengthRatio * 55;
+    const computedBladeEndX = Math.min(243, computedTsubaX + bladeLenPx);
+    const computedHalfW = Math.max(4.6, Math.min(9.2, spec.bladeWidth * 188));
+    const computedCurvePx = spec.isBundledStaves ? 0 : spec.bladeCurvature * 208;
+    const tipStartX =
+      computedBladeEndX - (computedBladeEndX - computedTsubaX) * Math.max(0.075, spec.tipLengthFraction);
 
-  const shinogiJiPath = !spec.isBundledStaves
-    ? buildShinogiJiPath(tsubaX, bladeEndX, tipStartX, baseY, halfW, curvePx)
-    : '';
+    const computedBaseY = 27.5;
+    const spineStartY = computedBaseY - computedHalfW * 0.74;
+    const spineMidY = spineStartY - computedCurvePx * 0.34;
+    const spineEndY = spineStartY - computedCurvePx;
+    const edgeStartY = computedBaseY + computedHalfW * 0.9;
+    const edgeTipStartY = edgeStartY - computedCurvePx * 0.92;
+    const computedMidX = computedTsubaX + (computedBladeEndX - computedTsubaX) * 0.5;
 
-  const shinogiRidgePath = !spec.isBundledStaves
-    ? `M${tsubaX + 6},${(spineStartY + halfW * 0.56).toFixed(1)} Q${midX.toFixed(1)},${(spineMidY + halfW * 0.56).toFixed(1)} ${(tipStartX + 1.5).toFixed(1)},${(spineEndY + halfW * 0.58).toFixed(1)} L${(bladeEndX - 0.6).toFixed(1)},${(spineEndY + halfW * 0.33).toFixed(1)}`
-    : '';
+    const computedBladeBodyPath = buildBladeMoldPath(
+      spec.bladeMold,
+      computedTsubaX,
+      computedBladeEndX,
+      tipStartX,
+      computedBaseY,
+      computedHalfW,
+      computedCurvePx
+    );
 
-  const yokotePath = !spec.isBundledStaves
-    ? `M${(tipStartX + 1.5).toFixed(1)},${(spineEndY + halfW * 0.58).toFixed(1)} L${tipStartX.toFixed(1)},${edgeTipStartY.toFixed(1)}`
-    : '';
-
-  const hamonPath =
-    spec.hamonPattern !== 'none_bamboo'
-      ? buildProceduralHamonPath(
-          tsubaX + 11,
-          tipStartX - 1.5,
-          bladeEndX,
-          baseY + halfW * 0.22,
-          curvePx * 0.89,
-          spec
+    const computedShinogiJiPath = !spec.isBundledStaves
+      ? buildShinogiJiPath(
+          computedTsubaX,
+          computedBladeEndX,
+          tipStartX,
+          computedBaseY,
+          computedHalfW,
+          computedCurvePx
         )
       : '';
 
-  const boHiPath = spec.boHiColorHex
-    ? `M${tsubaX + 11.5},${(spineStartY + halfW * 0.31).toFixed(1)} Q${midX.toFixed(1)},${(spineMidY + halfW * 0.31).toFixed(1)} ${(tipStartX - 6).toFixed(1)},${(spineEndY + halfW * 0.35).toFixed(1)}`
-    : '';
+    const computedShinogiRidgePath = !spec.isBundledStaves
+      ? `M${computedTsubaX + 6},${(spineStartY + computedHalfW * 0.56).toFixed(1)} Q${computedMidX.toFixed(1)},${(spineMidY + computedHalfW * 0.56).toFixed(1)} ${(tipStartX + 1.5).toFixed(1)},${(spineEndY + computedHalfW * 0.58).toFixed(1)} L${(computedBladeEndX - 0.6).toFixed(1)},${(spineEndY + computedHalfW * 0.33).toFixed(1)}`
+      : '';
+
+    const computedYokotePath = !spec.isBundledStaves
+      ? `M${(tipStartX + 1.5).toFixed(1)},${(spineEndY + computedHalfW * 0.58).toFixed(1)} L${tipStartX.toFixed(1)},${edgeTipStartY.toFixed(1)}`
+      : '';
+
+    const computedHamonPath =
+      spec.hamonPattern !== 'none_bamboo'
+        ? buildProceduralHamonPath(
+            computedTsubaX + 11,
+            tipStartX - 1.5,
+            computedBladeEndX,
+            computedBaseY + computedHalfW * 0.22,
+            computedCurvePx * 0.89,
+            spec
+          )
+        : '';
+
+    const computedBoHiPath = spec.boHiColorHex
+      ? `M${computedTsubaX + 11.5},${(spineStartY + computedHalfW * 0.31).toFixed(1)} Q${computedMidX.toFixed(1)},${(spineMidY + computedHalfW * 0.31).toFixed(1)} ${(tipStartX - 6).toFixed(1)},${(spineEndY + computedHalfW * 0.35).toFixed(1)}`
+      : '';
+
+    return {
+      hiltPx: computedHiltPx,
+      tsubaX: computedTsubaX,
+      bladeEndX: computedBladeEndX,
+      halfW: computedHalfW,
+      curvePx: computedCurvePx,
+      baseY: computedBaseY,
+      midX: computedMidX,
+      bladeBodyPath: computedBladeBodyPath,
+      shinogiJiPath: computedShinogiJiPath,
+      shinogiRidgePath: computedShinogiRidgePath,
+      yokotePath: computedYokotePath,
+      hamonPath: computedHamonPath,
+      boHiPath: computedBoHiPath,
+    };
+  }, [spec]);
 
   const tsubaHeight = Math.max(15, Math.min(25, spec.tsubaRadius * 295));
   const tsubaWidth = spec.tsubaStyle === 'round_leather' ? 5.8 : 8.2;
@@ -639,15 +679,36 @@ export const ProceduralKatanaSvg: React.FC<ProceduralKatanaSvgProps> = ({
         {/* Crisp Centered Diagonal Katana Emblem (-45 deg from bottom-left hilt to top-right kissaki tip) */}
         <g transform="translate(32.5 32.5) rotate(-45)">
           {/* Optional Elemental Blade Rim Gleam for Rare Katanas */}
-          {auraColorHex && (
-            <path
-              d={iconBladePath}
-              fill="none"
-              stroke={auraColorHex}
-              strokeWidth={4.2}
-              strokeOpacity={0.36}
-              strokeLinejoin="round"
-            />
+          {spec.bladeAura === 'thunder' ? (
+            <g>
+              <path
+                d={iconBladePath}
+                fill="none"
+                stroke="#0ea5e9"
+                strokeWidth={9.0}
+                strokeOpacity={0.34}
+                strokeLinejoin="round"
+              />
+              <path
+                d={iconBladePath}
+                fill="none"
+                stroke="#facc15"
+                strokeWidth={5.8}
+                strokeOpacity={0.55}
+                strokeLinejoin="round"
+              />
+            </g>
+          ) : (
+            auraColorHex && (
+              <path
+                d={iconBladePath}
+                fill="none"
+                stroke={auraColorHex}
+                strokeWidth={4.2}
+                strokeOpacity={0.36}
+                strokeLinejoin="round"
+              />
+            )
           )}
 
           {/* Tsuka Hilt Core (Samegawa Rayskin) */}
@@ -777,6 +838,41 @@ export const ProceduralKatanaSvg: React.FC<ProceduralKatanaSvgProps> = ({
 
           {/* Unmistakable Sculpted Tsuba Crossguard */}
           {renderIconTsuba()}
+
+          {/* Dense Crackling Thunder Vortex Arcs Wrapping the Blade (Icon Variant) */}
+          {spec.bladeAura === 'thunder' && (
+            <g fill="none" strokeLinecap="round" strokeLinejoin="miter">
+              {/* Outer Electric Cyan Vortex Coil */}
+              <path
+                d={`M${(iconBladeStart + 2).toFixed(1)},6.2 L${(iconBladeStart + 10).toFixed(1)},-6.8 L${(iconBladeStart + 16).toFixed(1)},4.8 L${(iconBladeStart + 25).toFixed(1)},-8.4 L${(iconBladeStart + 32).toFixed(1)},3.2 L${(iconBladeEnd - 2).toFixed(1)},-7.6`}
+                stroke="#090d1a"
+                strokeWidth={3.1}
+                strokeOpacity={0.78}
+              />
+              <path
+                d={`M${(iconBladeStart + 2).toFixed(1)},6.2 L${(iconBladeStart + 10).toFixed(1)},-6.8 L${(iconBladeStart + 16).toFixed(1)},4.8 L${(iconBladeStart + 25).toFixed(1)},-8.4 L${(iconBladeStart + 32).toFixed(1)},3.2 L${(iconBladeEnd - 2).toFixed(1)},-7.6`}
+                stroke="#38bdf8"
+                strokeWidth={1.75}
+              />
+              {/* Intense Jagged Gold/White Crackling Leader Bolt */}
+              <path
+                d={`M${(iconBladeStart + 1).toFixed(1)},-5.8 L${(iconBladeStart + 8).toFixed(1)},6.8 L${(iconBladeStart + 14).toFixed(1)},-6.5 L${(iconBladeStart + 22).toFixed(1)},6.2 L${(iconBladeStart + 29).toFixed(1)},-7.8 L${(iconBladeEnd - 1).toFixed(1)},1.2`}
+                stroke="#090d1a"
+                strokeWidth={3.3}
+                strokeOpacity={0.82}
+              />
+              <path
+                d={`M${(iconBladeStart + 1).toFixed(1)},-5.8 L${(iconBladeStart + 8).toFixed(1)},6.8 L${(iconBladeStart + 14).toFixed(1)},-6.5 L${(iconBladeStart + 22).toFixed(1)},6.2 L${(iconBladeStart + 29).toFixed(1)},-7.8 L${(iconBladeEnd - 1).toFixed(1)},1.2`}
+                stroke="#fde047"
+                strokeWidth={1.95}
+              />
+              <path
+                d={`M${(iconBladeStart + 1).toFixed(1)},-5.8 L${(iconBladeStart + 8).toFixed(1)},6.8 L${(iconBladeStart + 14).toFixed(1)},-6.5 L${(iconBladeStart + 22).toFixed(1)},6.2 L${(iconBladeStart + 29).toFixed(1)},-7.8 L${(iconBladeEnd - 1).toFixed(1)},1.2`}
+                stroke="#ffffff"
+                strokeWidth={0.75}
+              />
+            </g>
+          )}
         </g>
 
         {/* Crisp Kissaki Specular Star Glint for Forged Steel/Nichirin Blades */}
@@ -1128,6 +1224,30 @@ export const ProceduralKatanaSvg: React.FC<ProceduralKatanaSvgProps> = ({
         strokeWidth="1.1"
       />
 
+      {/* Dense Thunder Energy Vortex Back-Glow behind Blade (Showcase Variant) */}
+      {spec.bladeAura === 'thunder' && (
+        <g fill="none" strokeLinejoin="round" strokeLinecap="round">
+          <path
+            d={bladeBodyPath}
+            stroke="#0ea5e9"
+            strokeWidth="12.5"
+            strokeOpacity="0.24"
+          />
+          <path
+            d={bladeBodyPath}
+            stroke="#facc15"
+            strokeWidth="7.8"
+            strokeOpacity="0.34"
+          />
+          <path
+            d={`M${(tsubaX + 8).toFixed(1)},${(baseY + 8.5).toFixed(1)} Q${(tsubaX + 42).toFixed(1)},${(baseY - 12.5).toFixed(1)} ${(tsubaX + 76).toFixed(1)},${(baseY + 7.2).toFixed(1)} Q${(tsubaX + 112).toFixed(1)},${(baseY - 12.2).toFixed(1)} ${(tsubaX + 148).toFixed(1)},${(baseY + 4.8).toFixed(1)} Q${(bladeEndX - 18).toFixed(1)},${(baseY - 11.2 - curvePx * 0.7).toFixed(1)} ${(bladeEndX - 2).toFixed(1)},${(baseY - curvePx * 0.85).toFixed(1)}`}
+            stroke="#38bdf8"
+            strokeWidth="4.6"
+            strokeOpacity="0.42"
+          />
+        </g>
+      )}
+
       {/* Main Curved Blade Body (Ji & Ha Cutting Bevel) */}
       <path
         d={bladeBodyPath}
@@ -1406,6 +1526,67 @@ export const ProceduralKatanaSvg: React.FC<ProceduralKatanaSvgProps> = ({
 
       {/* Sculpted Tsuba Crossguard & Twin Seppa Washers */}
       {renderTsubaSvg(1.0)}
+
+      {/* Intense Foreground Crackling Thunder Vortex & Jagged Electric Arcs (Showcase Variant) */}
+      {spec.bladeAura === 'thunder' && (
+        <g fill="none" strokeLinecap="round" strokeLinejoin="miter">
+          {/* Outer Electric-Cyan Vortex Arc */}
+          <path
+            d={`M${(tsubaX + 6).toFixed(1)},${(baseY - 8.2).toFixed(1)} L${(tsubaX + 24).toFixed(1)},${(baseY + 9.4).toFixed(1)} L${(tsubaX + 41).toFixed(1)},${(baseY - 9.8).toFixed(1)} L${(tsubaX + 64).toFixed(1)},${(baseY + 8.6).toFixed(1)} L${(tsubaX + 86).toFixed(1)},${(baseY - 10.6).toFixed(1)} L${(tsubaX + 110).toFixed(1)},${(baseY + 7.2).toFixed(1)} L${(tsubaX + 134).toFixed(1)},${(baseY - 10.2 - curvePx * 0.45).toFixed(1)} L${(bladeEndX - 16).toFixed(1)},${(baseY + 4.8 - curvePx * 0.72).toFixed(1)} L${(bladeEndX - 1).toFixed(1)},${(baseY - 6.4 - curvePx * 0.92).toFixed(1)}`}
+            stroke="#090d1a"
+            strokeWidth="3.2"
+            strokeOpacity="0.72"
+          />
+          <path
+            d={`M${(tsubaX + 6).toFixed(1)},${(baseY - 8.2).toFixed(1)} L${(tsubaX + 24).toFixed(1)},${(baseY + 9.4).toFixed(1)} L${(tsubaX + 41).toFixed(1)},${(baseY - 9.8).toFixed(1)} L${(tsubaX + 64).toFixed(1)},${(baseY + 8.6).toFixed(1)} L${(tsubaX + 86).toFixed(1)},${(baseY - 10.6).toFixed(1)} L${(tsubaX + 110).toFixed(1)},${(baseY + 7.2).toFixed(1)} L${(tsubaX + 134).toFixed(1)},${(baseY - 10.2 - curvePx * 0.45).toFixed(1)} L${(bladeEndX - 16).toFixed(1)},${(baseY + 4.8 - curvePx * 0.72).toFixed(1)} L${(bladeEndX - 1).toFixed(1)},${(baseY - 6.4 - curvePx * 0.92).toFixed(1)}`}
+            stroke="#38bdf8"
+            strokeWidth="1.75"
+          />
+          <path
+            d={`M${(tsubaX + 6).toFixed(1)},${(baseY - 8.2).toFixed(1)} L${(tsubaX + 24).toFixed(1)},${(baseY + 9.4).toFixed(1)} L${(tsubaX + 41).toFixed(1)},${(baseY - 9.8).toFixed(1)} L${(tsubaX + 64).toFixed(1)},${(baseY + 8.6).toFixed(1)} L${(tsubaX + 86).toFixed(1)},${(baseY - 10.6).toFixed(1)} L${(tsubaX + 110).toFixed(1)},${(baseY + 7.2).toFixed(1)} L${(tsubaX + 134).toFixed(1)},${(baseY - 10.2 - curvePx * 0.45).toFixed(1)} L${(bladeEndX - 16).toFixed(1)},${(baseY + 4.8 - curvePx * 0.72).toFixed(1)} L${(bladeEndX - 1).toFixed(1)},${(baseY - 6.4 - curvePx * 0.92).toFixed(1)}`}
+            stroke="#e0f2fe"
+            strokeWidth="0.65"
+          />
+
+          {/* Primary Blazing Gold/White Jagged Lightning Arc + Branch Forks */}
+          <path
+            d={`M${(tsubaX + 4).toFixed(1)},${(baseY + 7.6).toFixed(1)} L${(tsubaX + 18).toFixed(1)},${(baseY - 10.4).toFixed(1)} L${(tsubaX + 35).toFixed(1)},${(baseY + 8.9).toFixed(1)} L${(tsubaX + 54).toFixed(1)},${(baseY - 11.2).toFixed(1)} L${(tsubaX + 76).toFixed(1)},${(baseY + 9.2).toFixed(1)} L${(tsubaX + 99).toFixed(1)},${(baseY - 11.4).toFixed(1)} L${(tsubaX + 123).toFixed(1)},${(baseY + 6.4 - curvePx * 0.35).toFixed(1)} L${(bladeEndX - 24).toFixed(1)},${(baseY - 10.5 - curvePx * 0.68).toFixed(1)} L${(bladeEndX + 1).toFixed(1)},${(baseY + 1.2 - curvePx * 0.95).toFixed(1)}`}
+            stroke="#090d1a"
+            strokeWidth="3.6"
+            strokeOpacity="0.8"
+          />
+          <path
+            d={`M${(tsubaX + 4).toFixed(1)},${(baseY + 7.6).toFixed(1)} L${(tsubaX + 18).toFixed(1)},${(baseY - 10.4).toFixed(1)} L${(tsubaX + 35).toFixed(1)},${(baseY + 8.9).toFixed(1)} L${(tsubaX + 54).toFixed(1)},${(baseY - 11.2).toFixed(1)} L${(tsubaX + 76).toFixed(1)},${(baseY + 9.2).toFixed(1)} L${(tsubaX + 99).toFixed(1)},${(baseY - 11.4).toFixed(1)} L${(tsubaX + 123).toFixed(1)},${(baseY + 6.4 - curvePx * 0.35).toFixed(1)} L${(bladeEndX - 24).toFixed(1)},${(baseY - 10.5 - curvePx * 0.68).toFixed(1)} L${(bladeEndX + 1).toFixed(1)},${(baseY + 1.2 - curvePx * 0.95).toFixed(1)}`}
+            stroke="#fde047"
+            strokeWidth="2.1"
+          />
+          <path
+            d={`M${(tsubaX + 4).toFixed(1)},${(baseY + 7.6).toFixed(1)} L${(tsubaX + 18).toFixed(1)},${(baseY - 10.4).toFixed(1)} L${(tsubaX + 35).toFixed(1)},${(baseY + 8.9).toFixed(1)} L${(tsubaX + 54).toFixed(1)},${(baseY - 11.2).toFixed(1)} L${(tsubaX + 76).toFixed(1)},${(baseY + 9.2).toFixed(1)} L${(tsubaX + 99).toFixed(1)},${(baseY - 11.4).toFixed(1)} L${(tsubaX + 123).toFixed(1)},${(baseY + 6.4 - curvePx * 0.35).toFixed(1)} L${(bladeEndX - 24).toFixed(1)},${(baseY - 10.5 - curvePx * 0.68).toFixed(1)} L${(bladeEndX + 1).toFixed(1)},${(baseY + 1.2 - curvePx * 0.95).toFixed(1)}`}
+            stroke="#ffffff"
+            strokeWidth="0.85"
+          />
+
+          {/* Sharp Crackling Offshoot Forks & Anime Star Sparks */}
+          <path
+            d={`M${(tsubaX + 18).toFixed(1)},${(baseY - 10.4).toFixed(1)} L${(tsubaX + 27).toFixed(1)},${(baseY - 15.2).toFixed(1)} M${(tsubaX + 76).toFixed(1)},${(baseY + 9.2).toFixed(1)} L${(tsubaX + 86).toFixed(1)},${(baseY + 14.4).toFixed(1)} M${(tsubaX + 134).toFixed(1)},${(baseY - 10.2 - curvePx * 0.45).toFixed(1)} L${(tsubaX + 145).toFixed(1)},${(baseY - 14.8 - curvePx * 0.5).toFixed(1)}`}
+            stroke="#fde047"
+            strokeWidth="1.25"
+          />
+          {[
+            { x: tsubaX + 54, y: baseY - 11.2, r: 3.0, fill: '#ffffff' },
+            { x: tsubaX + 110, y: baseY + 7.2, r: 2.5, fill: '#fde047' },
+            { x: bladeEndX - 18, y: baseY - 9.8 - curvePx * 0.7, r: 3.1, fill: '#ffffff' },
+          ].map((sp, sIdx) => (
+            <path
+              key={sIdx}
+              d={`M${sp.x.toFixed(1)},${(sp.y - sp.r).toFixed(1)} L${(sp.x + sp.r * 0.28).toFixed(1)},${(sp.y - sp.r * 0.28).toFixed(1)} L${(sp.x + sp.r).toFixed(1)},${sp.y.toFixed(1)} L${(sp.x + sp.r * 0.28).toFixed(1)},${(sp.y + sp.r * 0.28).toFixed(1)} L${sp.x.toFixed(1)},${(sp.y + sp.r).toFixed(1)} L${(sp.x - sp.r * 0.28).toFixed(1)},${(sp.y + sp.r * 0.28).toFixed(1)} L${(sp.x - sp.r).toFixed(1)},${sp.y.toFixed(1)} L${(sp.x - sp.r * 0.28).toFixed(1)},${(sp.y - sp.r * 0.28).toFixed(1)} Z`}
+              fill={sp.fill}
+              stroke="#090d1a"
+              strokeWidth="0.4"
+            />
+          ))}
+        </g>
+      )}
     </svg>
   );
-};
+});

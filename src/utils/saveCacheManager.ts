@@ -87,6 +87,7 @@ export interface CharacterSaveData {
   waterMasterProgress: WaterMasterProgress;
   activeQuest: ActiveQuestState | null;
   hasSeenWakeUpCutscene: boolean;
+  hasCompletedTutorial: boolean;
   attributes: Record<AttributeKey, AttributeProgress>;
   inventory: InventoryItem[];
   statistics: GameStatistics;
@@ -241,6 +242,7 @@ export function createFreshCharacterData(overrides?: Partial<CharacterSaveData>)
     waterMasterProgress: { ...INITIAL_WATER_PROGRESS },
     activeQuest: null,
     hasSeenWakeUpCutscene: false,
+    hasCompletedTutorial: false,
     attributes: cloneAttributes(),
     inventory: INITIAL_INVENTORY.map((item) => ({ ...item })),
     statistics: { ...DEFAULT_STATISTICS },
@@ -493,6 +495,7 @@ export function sanitizeCharacterData(
     waterMasterProgress: sanitizeWaterProgress(obj.waterMasterProgress),
     activeQuest: sanitizeActiveQuest(obj.activeQuest),
     hasSeenWakeUpCutscene: Boolean(obj.hasSeenWakeUpCutscene),
+    hasCompletedTutorial: Boolean(obj.hasCompletedTutorial),
     attributes,
     inventory,
     statistics,

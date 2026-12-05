@@ -8,7 +8,12 @@ import {
   getKatanaProceduralSpec,
   KatanaProceduralSpec,
 } from '../types/game';
-import { animateSlayerRig, buildSlayerCharacter, SlayerRig } from '../utils/models3d';
+import {
+  animateSlayerRig,
+  buildSlayerCharacter,
+  disposeSlayerCharacter,
+  SlayerRig,
+} from '../utils/models3d';
 import { createStonePathTexture } from '../utils/textures';
 
 const PREVIEW_CAM_FACE = new THREE.Vector3(0, 1.88, 1.48);
@@ -50,7 +55,7 @@ interface CharacterPreview3DProps {
   lightweightMode?: boolean;
 }
 
-export const CharacterPreview3D: React.FC<CharacterPreview3DProps> = ({
+export const CharacterPreview3D: React.FC<CharacterPreview3DProps> = React.memo(({
   appearance,
   equippedWeapon = 'none',
   customKatanaSpec,
@@ -213,6 +218,7 @@ export const CharacterPreview3D: React.FC<CharacterPreview3DProps> = ({
     const domEl = renderer.domElement;
     let isDisposed = false;
     let isContextLost = false;
+    let isTabHidden = document.hidden;
 
     const onContextLost = (e: Event) => {
       e.preventDefault();
@@ -221,7 +227,16 @@ export const CharacterPreview3D: React.FC<CharacterPreview3DProps> = ({
     const onContextRestored = () => {
       isContextLost = false;
       clock.getDelta();
-      if (!isDisposed) {
+      if (!isDisposed && !isTabHidden) {
+        tick();
+      }
+    };
+    const onVisibilityChange = () => {
+      isTabHidden = document.hidden;
+      if (!isTabHidden && !isDisposed && !isContextLost) {
+        cancelAnimationFrame(frameId);
+        clearTimeout(frameId);
+        clock.getDelta();
         tick();
       }
     };
@@ -231,6 +246,7 @@ export const CharacterPreview3D: React.FC<CharacterPreview3DProps> = ({
     domEl.addEventListener('webglcontextrestored', onContextRestored);
     window.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp);
+    document.addEventListener('visibilitychange', onVisibilityChange);
 
     const clock = new THREE.Clock();
     let frameId = 0;
@@ -266,7 +282,7 @@ export const CharacterPreview3D: React.FC<CharacterPreview3DProps> = ({
     let lastPreviewRenderMs = 0;
 
     function tick() {
-      if (isDisposed || isContextLost) return;
+      if (isDisposed || isContextLost || isTabHidden) return;
       if (lightweightRef.current && !isSoftwareGl) {
         const nowMs = performance.now();
         if (nowMs - lastPreviewRenderMs < 32) {
@@ -371,7 +387,7 @@ export const CharacterPreview3D: React.FC<CharacterPreview3DProps> = ({
     tick();
 
     const onResize = () => {
-      if (!container) return;
+      if (!container || isDisposed) return;
       const w = container.clientWidth || 440;
       const h = container.clientHeight || 420;
       camera.aspect = w / h;
@@ -379,18 +395,25 @@ export const CharacterPreview3D: React.FC<CharacterPreview3DProps> = ({
       renderer.setSize(w, h);
     };
     window.addEventListener('resize', onResize);
+    const resizeObserver =
+      typeof ResizeObserver !== 'undefined' ? new ResizeObserver(onResize) : null;
+    resizeObserver?.observe(container);
 
     return () => {
       isDisposed = true;
       rigRef.current = null;
       cancelAnimationFrame(frameId);
       clearTimeout(frameId);
+      resizeObserver?.disconnect();
       domEl.removeEventListener('pointerdown', onPointerDown);
       domEl.removeEventListener('webglcontextlost', onContextLost);
       domEl.removeEventListener('webglcontextrestored', onContextRestored);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
       window.removeEventListener('resize', onResize);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      scene.remove(slayer.root);
+      disposeSlayerCharacter(slayer);
       pedestalGeo.dispose();
       pedestalMat.dispose();
       stoneTex.dispose();
@@ -440,7 +463,7 @@ export const CharacterPreview3D: React.FC<CharacterPreview3DProps> = ({
           <button
             type="button"
             onClick={() => setCameraMode((prev) => (prev === 'weapon' ? 'full' : 'weapon'))}
-            className={`flex items-center gap-1 px-2 py-1 rounded border text-[11px] font-semibold transition-all cursor-pointer ${
+            className={`flex items-center gap-1 px-2 py-1 rounded border text-[11px] font-semibold transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-[#C5A059] focus-visible:outline-offset-1 ${
               cameraMode === 'weapon'
                 ? 'bg-amber-600/90 border-amber-300 text-white shadow-lg'
                 : 'bg-slate-900/85 border-slate-700/80 text-amber-200 hover:border-amber-400/70'
@@ -454,7 +477,7 @@ export const CharacterPreview3D: React.FC<CharacterPreview3DProps> = ({
         <button
           type="button"
           onClick={() => setCameraMode((prev) => (prev === 'face' ? 'full' : 'face'))}
-          className={`flex items-center gap-1 px-2 py-1 rounded border text-[11px] font-semibold transition-all cursor-pointer ${
+          className={`flex items-center gap-1 px-2 py-1 rounded border text-[11px] font-semibold transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-[#C5A059] focus-visible:outline-offset-1 ${
             cameraMode === 'face'
               ? 'bg-rose-600/90 border-rose-400 text-white shadow-lg'
               : 'bg-slate-900/85 border-slate-700/80 text-slate-200 hover:border-rose-500/60'
@@ -467,7 +490,7 @@ export const CharacterPreview3D: React.FC<CharacterPreview3DProps> = ({
         <button
           type="button"
           onClick={triggerWindImpulse}
-          className="flex items-center gap-1 px-2 py-1 rounded border bg-slate-900/85 border-slate-700/80 hover:border-amber-400/70 text-amber-300 text-[11px] font-semibold transition-all cursor-pointer"
+          className="flex items-center gap-1 px-2 py-1 rounded border bg-slate-900/85 border-slate-700/80 hover:border-amber-400/70 text-amber-300 text-[11px] font-semibold transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-[#C5A059] focus-visible:outline-offset-1"
         >
           <Wind className="w-3 h-3" />
           <span>Vento</span>
@@ -503,5 +526,6 @@ export const CharacterPreview3D: React.FC<CharacterPreview3DProps> = ({
       </div>
     </div>
   );
-};
+});
+CharacterPreview3D.displayName = 'CharacterPreview3D';
 

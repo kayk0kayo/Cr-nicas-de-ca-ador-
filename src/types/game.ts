@@ -7,7 +7,8 @@ export type HubTab =
   | 'inventario'
   | 'estatisticas'
   | 'configuracoes'
-  | 'respiracao';
+  | 'respiracao'
+  | 'guia';
 
 export type AttributeKey =
   | 'kenjutsu'

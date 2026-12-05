@@ -50,7 +50,7 @@ interface ThunderRadialWheelProps {
   cooldowns: Record<number, number>;
 }
 
-export const ThunderRadialWheel: React.FC<ThunderRadialWheelProps> = ({
+export const ThunderRadialWheel: React.FC<ThunderRadialWheelProps> = React.memo(({
   visible,
   hoveredIndex,
   dragVector,
@@ -236,7 +236,7 @@ export const ThunderRadialWheel: React.FC<ThunderRadialWheelProps> = ({
       </div>
     </div>
   );
-};
+});
 
 // ============================================================================
 // 2. PC COMPACT 10-FORM THUNDER SKILL STRIP (KEYS 1..9 & 0)
@@ -249,7 +249,7 @@ interface ThunderPcSkillBarProps {
   onTriggerForm: (formIndex: number) => void;
 }
 
-export const ThunderPcSkillBar: React.FC<ThunderPcSkillBarProps> = ({
+export const ThunderPcSkillBar: React.FC<ThunderPcSkillBarProps> = React.memo(({
   attributes,
   breathPercent,
   cooldowns,
@@ -282,7 +282,7 @@ export const ThunderPcSkillBar: React.FC<ThunderPcSkillBarProps> = ({
                   )}`
             }
             onClick={() => onTriggerForm(form.index)}
-            className={`relative w-8 h-9 sm:w-9 sm:h-10 border flex flex-col items-center justify-center leading-none cursor-pointer transition-transform active:scale-95 ${
+            className={`relative w-8 h-9 sm:w-9 sm:h-10 border flex flex-col items-center justify-center leading-none cursor-pointer transition-transform active:scale-95 focus-visible:outline-2 focus-visible:outline-[#C5A059] focus-visible:outline-offset-1 ${
               isActive
                 ? 'bg-[#facc15] border-[#38bdf8] text-[#07090f]'
                 : !unlocked
@@ -297,10 +297,10 @@ export const ThunderPcSkillBar: React.FC<ThunderPcSkillBarProps> = ({
             <span className="absolute top-0.5 left-1 text-[8px] font-black font-mono-tabular opacity-90">
               {form.pcKey}
             </span>
-            <span className="text-[10px] font-black mt-1.5">
+            <span className="text-[10px] font-black font-mono-tabular mt-1.5">
               {!unlocked ? '🔒' : cd > 0.05 ? `${Math.ceil(cd)}s` : `${form.index}ª`}
             </span>
-            <span className="text-[7px] font-bold text-[#7dd3fc] truncate max-w-[30px]">
+            <span className="text-[7px] font-bold font-mono-tabular text-[#7dd3fc] truncate max-w-[30px]">
               {unlocked ? `${form.breathCost}%` : 'Req'}
             </span>
           </button>
@@ -308,7 +308,7 @@ export const ThunderPcSkillBar: React.FC<ThunderPcSkillBarProps> = ({
       })}
     </div>
   );
-};
+});
 
 // ============================================================================
 // 3. COMPACT ON-SCREEN TRIAL PROGRESS TRACKER (DURING TRIALS 1..5)
@@ -318,7 +318,7 @@ interface ThunderTrialTrackerProps {
   onDismiss?: () => void;
 }
 
-export const ThunderTrialTracker: React.FC<ThunderTrialTrackerProps> = ({
+export const ThunderTrialTracker: React.FC<ThunderTrialTrackerProps> = React.memo(({
   progress,
   onDismiss,
 }) => {
@@ -348,7 +348,7 @@ export const ThunderTrialTracker: React.FC<ThunderTrialTrackerProps> = ({
                 onClick={onDismiss}
                 aria-label="Fechar"
                 title="Fechar pop-up"
-                className="px-1 py-0.2 bg-[#8B1E24] hover:bg-[#a6262d] text-[#f8fafc] border border-[#07090f] text-[9px] font-black leading-none cursor-pointer"
+                className="px-1 py-0.2 bg-[#8B1E24] hover:bg-[#a6262d] text-[#f8fafc] border border-[#07090f] text-[9px] font-black leading-none cursor-pointer focus-visible:outline-2 focus-visible:outline-[#C5A059] focus-visible:outline-offset-1"
               >
                 ✕
               </button>
@@ -373,7 +373,7 @@ export const ThunderTrialTracker: React.FC<ThunderTrialTrackerProps> = ({
       </div>
     </div>
   );
-};
+});
 
 // ============================================================================
 // 4. MESTRE JIGORO DIALOGUE & TRAINING MODAL
@@ -395,7 +395,7 @@ interface ThunderMasterModalProps {
   onAskAboutOniNests?: () => void;
 }
 
-export const ThunderMasterModal: React.FC<ThunderMasterModalProps> = ({
+export const ThunderMasterModal: React.FC<ThunderMasterModalProps> = React.memo(({
   open,
   onClose,
   coins,
@@ -454,7 +454,7 @@ export const ThunderMasterModal: React.FC<ThunderMasterModalProps> = ({
             onClick={onClose}
             aria-label="Fechar"
             title="Fechar"
-            className="woodblock-btn px-2.5 py-1 bg-[#8B1E24] text-[#E6DCC8] text-xs font-extrabold cursor-pointer shrink-0"
+            className="woodblock-btn px-2.5 py-1 bg-[#8B1E24] text-[#E6DCC8] text-xs font-extrabold cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-[#C5A059] focus-visible:outline-offset-1"
           >
             ✕
           </button>
@@ -711,4 +711,4 @@ export const ThunderMasterModal: React.FC<ThunderMasterModalProps> = ({
       </div>
     </ManagedWindowPortal>
   );
-};
+});

@@ -83,7 +83,7 @@ const PARTICLE_QUALITY_OPTIONS: { value: ParticleQualityLevel; label: string }[]
   { value: 'alta', label: 'Completa' },
 ];
 
-export const GraphicsSettingsPanel: React.FC<GraphicsSettingsPanelProps> = ({
+export const GraphicsSettingsPanel: React.FC<GraphicsSettingsPanelProps> = React.memo(({
   settings,
   onUpdateSettings,
   compact = false,
@@ -96,6 +96,18 @@ export const GraphicsSettingsPanel: React.FC<GraphicsSettingsPanelProps> = ({
   if (soundVolume > 0) {
     lastNonZeroVolumeRef.current = soundVolume;
   }
+  const cameraSensitivity = Math.max(
+    1,
+    Math.min(15, Math.round((Number(settings.cameraSensitivity ?? 5) || 5) * 2) / 2)
+  );
+  const sensitivityLabel =
+    cameraSensitivity <= 3
+      ? 'Baixa'
+      : cameraSensitivity <= 6.5
+      ? 'Padrão'
+      : cameraSensitivity <= 10.5
+      ? 'Alta'
+      : 'Muito Alta';
 
   const activePreset: GraphicsPresetId = settings.graphicsPreset || 'alto';
   const resolutionScale = settings.resolutionScale ?? (settings.lowTextureQuality ? 0.8 : 1.0);
@@ -178,7 +190,7 @@ export const GraphicsSettingsPanel: React.FC<GraphicsSettingsPanelProps> = ({
       <button
         type="button"
         onClick={onToggle}
-        className={`woodblock-btn px-2.5 py-1 text-[11px] font-extrabold cursor-pointer shrink-0 ${
+        className={`woodblock-btn px-2.5 py-1 text-[11px] font-extrabold cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-[#C5A059] focus-visible:outline-offset-1 ${
           checked ? 'bg-[#2D6A4F] text-[#E6DCC8]' : 'bg-[#1B263B] text-[#E6DCC8]/85'
         }`}
       >
@@ -204,7 +216,7 @@ export const GraphicsSettingsPanel: React.FC<GraphicsSettingsPanelProps> = ({
             <button
               type="button"
               onClick={handleAutoOptimizeDevice}
-              className="woodblock-btn px-2.5 py-1 bg-[#2D6A4F] hover:bg-[#1E4D38] text-[#E6DCC8] text-[10.5px] font-extrabold cursor-pointer"
+              className="woodblock-btn px-2.5 py-1 bg-[#2D6A4F] hover:bg-[#1E4D38] text-[#E6DCC8] text-[10.5px] font-extrabold cursor-pointer focus-visible:outline-2 focus-visible:outline-[#C5A059] focus-visible:outline-offset-1"
             >
               Auto-Otimizar Aparelho
             </button>
@@ -230,7 +242,7 @@ export const GraphicsSettingsPanel: React.FC<GraphicsSettingsPanelProps> = ({
                 key={opt.id}
                 type="button"
                 onClick={() => applyPreset(opt.id)}
-                className={`woodblock-btn px-2.5 py-2 text-left cursor-pointer transition-colors ${
+                className={`woodblock-btn px-2.5 py-2 text-left cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-[#C5A059] focus-visible:outline-offset-1 ${
                   isSelected
                     ? 'bg-[#8B1E24] text-[#E6DCC8]'
                     : opt.id === 'ultra_baixo'
@@ -632,6 +644,75 @@ export const GraphicsSettingsPanel: React.FC<GraphicsSettingsPanelProps> = ({
             </div>
           </div>
 
+          {/* Camera Sensitivity Controls (PC Mouse & Mobile Touch) */}
+          <div className="pt-2 border-t border-[#121316]/25 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#8B1E24]">
+                Sensibilidade da Câmera (Mouse &amp; Toque)
+              </div>
+              <span className="text-xs font-black font-mono-tabular text-[#8B1E24]">
+                {cameraSensitivity.toFixed(1)} · {sensitivityLabel}
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <input
+                type="range"
+                min={1}
+                max={15}
+                step={0.5}
+                value={cameraSensitivity}
+                onChange={(e) => {
+                  const val = Math.max(1, Math.min(15, Number(e.target.value)));
+                  onUpdateSettings((prev) => ({ ...prev, cameraSensitivity: val }));
+                }}
+                aria-label="Sensibilidade da câmera do jogo"
+                className="flex-1 accent-[#8B1E24] cursor-pointer"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  onUpdateSettings((prev) => ({ ...prev, cameraSensitivity: 5 }));
+                  onNotify?.('Sensibilidade restaurada para o padrão (5.0).');
+                }}
+                className="woodblock-btn px-2.5 py-1 bg-[#121316]/85 text-[#E6DCC8] text-[10px] font-extrabold cursor-pointer shrink-0"
+              >
+                Padrão
+              </button>
+            </div>
+            <div className="grid grid-cols-4 gap-1.5">
+              {[
+                { label: 'Baixa', value: 2.5 },
+                { label: 'Padrão', value: 5 },
+                { label: 'Alta', value: 8.5 },
+                { label: 'Máxima', value: 12 },
+              ].map((preset) => {
+                const isSelected = Math.abs(cameraSensitivity - preset.value) < 0.01;
+                return (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    onClick={() => {
+                      onUpdateSettings((prev) => ({ ...prev, cameraSensitivity: preset.value }));
+                      onNotify?.(
+                        `Sensibilidade da câmera ajustada para ${preset.label} (${preset.value.toFixed(1)}).`
+                      );
+                    }}
+                    className={`woodblock-btn py-1 text-[10px] font-extrabold cursor-pointer whitespace-nowrap ${
+                      isSelected
+                        ? 'bg-[#8B1E24] text-[#E6DCC8]'
+                        : 'bg-[#F5EFE2] text-[#121316]'
+                    }`}
+                  >
+                    {preset.label}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="text-[10px] text-[#1B263B]">
+              Ajusta a velocidade de rotação da câmera no mouse (arrasto, câmera livre e Shift-Lock) e ao deslizar a tela no celular.
+            </div>
+          </div>
+
           {/* UI & Menu Scale Controls (accessible inside the world too) */}
           <div className="pt-2 border-t border-[#121316]/25 space-y-2.5">
             <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#8B1E24]">
@@ -683,4 +764,4 @@ export const GraphicsSettingsPanel: React.FC<GraphicsSettingsPanelProps> = ({
       </div>
     </div>
   );
-};
+});

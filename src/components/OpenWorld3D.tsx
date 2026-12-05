@@ -1,7 +1,12 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { WorldLoadingScreen } from './WorldLoadingScreen';
+import { GameGuideView } from './GameGuideView';
+import {
+  InteractiveTutorialOverlay,
+  TutorialLiveProgress,
+} from './InteractiveTutorialOverlay';
 import { OnlinePlayerHudEntry, OnlineServerPanel } from './OnlineServerPanel';
 import {
   GAME_VERSION,
@@ -9,12 +14,39 @@ import {
   ONLINE_SERVER_NAME,
   OnlineActionState,
   OnlineChatMessage,
+  OnlineOniSnapshot,
+  OnlinePartyInvite,
+  OnlinePartySnapshot,
   OnlinePlayerProfile,
   OnlinePlayerSnapshot,
   OnlinePlayerStateUpdate,
+  OnlineRuinSnapshot,
+  OnlineSkillStyleKey,
+  OnlineTickOniDelta,
+  OnlineVfxEvent,
+  PLAYER_FLAG_BREATHING,
+  PLAYER_FLAG_GROUNDED,
+  PLAYER_FLAG_GUARDING,
+  PLAYER_FLAG_SAFE_ZONE,
+  PLAYER_FLAG_SHEATHED,
+  PLAYER_FLAG_SPRINTING,
+  SharedWeatherType,
   WorldMode,
 } from '../shared/onlineProtocol';
+import {
+  computeOnlineWorldCycle,
+  isInsideSafeVillageZone,
+  ONLINE_DAY_DURATION_SEC,
+  ONLINE_NIGHT_DURATION_SEC,
+} from '../shared/worldZones';
 import { OnlineConnectionStatus, OnlineMultiplayerClient } from '../utils/onlineClient';
+import {
+  AdaptiveInterpClock,
+  RemoteOniInterpBuffer,
+  RemotePlayerInterpBuffer,
+  type RemoteOniSampleOut,
+  type RemotePlayerSampleOut,
+} from '../utils/onlineNetInterpolation';
 import {
   ActiveQuestState,
   AttributeKey,
@@ -197,6 +229,7 @@ import {
   CorpsUniformConfig,
   createOverheadIdentitySprite,
   disposeOniEntity,
+  disposeSlayerCharacter,
   getSharedBreathVaporTexture,
   OniEntity,
   SlayerCombatActionState,
@@ -389,6 +422,8 @@ interface OpenWorld3DProps {
   onSellOniHorns?: (qty: number) => number;
   hasSeenWakeUpCutscene: boolean;
   onCompleteWakeUpCutscene: () => void;
+  hasCompletedTutorial?: boolean;
+  onSetHasCompletedTutorial?: (completed: boolean) => void;
   onBuyWeapon: (weapon: VillageWeaponInfo) => void;
   onEquipWeapon: (weaponId: EquippedWeaponId, inventoryItemId?: string) => void;
   onBuyLantern: () => void;
@@ -2137,6 +2172,8 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
   onSellOniHorns,
   hasSeenWakeUpCutscene,
   onCompleteWakeUpCutscene,
+  hasCompletedTutorial = false,
+  onSetHasCompletedTutorial,
   onBuyWeapon,
   onEquipWeapon,
   onBuyLantern,
@@ -2455,7 +2492,12 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
   const [onlineServerVersion, setOnlineServerVersion] = useState<string>(GAME_VERSION);
   const [onlineMaxPlayers, setOnlineMaxPlayers] = useState<number>(MAX_ONLINE_PLAYERS);
   const [onlineCount, setOnlineCount] = useState<number>(isOnlineMode ? 1 : 0);
+  const [onlineSelfId, setOnlineSelfId] = useState<string | null>(null);
   const [onlinePlayersHud, setOnlinePlayersHud] = useState<OnlinePlayerHudEntry[]>([]);
+  const [onlineParties, setOnlineParties] = useState<OnlinePartySnapshot[]>([]);
+  const [onlinePendingInvite, setOnlinePendingInvite] = useState<OnlinePartyInvite | null>(null);
+  const [onlineInSafeZone, setOnlineInSafeZone] = useState<boolean>(true);
+  const [onlineKnockoutSec, setOnlineKnockoutSec] = useState<number>(0);
   const [onlineChatMessages, setOnlineChatMessages] = useState<OnlineChatMessage[]>([]);
   const onlineClientRef = useRef<OnlineMultiplayerClient | null>(null);
   const onlinePlayerNameRef = useRef<string>(playerName || 'Caçador');
@@ -2485,9 +2527,17 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
   const buildLocalOnlineProfileRef = useRef(buildLocalOnlineProfile);
   buildLocalOnlineProfileRef.current = buildLocalOnlineProfile;
 
+  const lastSentProfileSigRef = useRef<string>('');
   useEffect(() => {
-    if (!isOnlineMode) return;
-    onlineClientRef.current?.sendProfile(buildLocalOnlineProfileRef.current());
+    if (!isOnlineMode) {
+      lastSentProfileSigRef.current = '';
+      return;
+    }
+    const nextProfile = buildLocalOnlineProfileRef.current();
+    const nextSig = JSON.stringify(nextProfile);
+    if (nextSig === lastSentProfileSigRef.current) return;
+    lastSentProfileSigRef.current = nextSig;
+    onlineClientRef.current?.sendProfile(nextProfile);
   }, [
     isOnlineMode,
     playerName,
@@ -2500,6 +2550,24 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
     slayerCorpsState.contributionPoints,
     slayerCorpsState.nichirinBladeColorHex,
   ]);
+
+  useEffect(() => {
+    if (!onlinePendingInvite) return;
+    const estNow = onlineClientRef.current
+      ? onlineClientRef.current.getEstimatedServerNowMs()
+      : Date.now();
+    const remainingMs = onlinePendingInvite.expiresAt - estNow;
+    if (remainingMs <= 0) {
+      setOnlinePendingInvite(null);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setOnlinePendingInvite((cur) =>
+        cur?.inviteId === onlinePendingInvite.inviteId ? null : cur
+      );
+    }, Math.min(remainingMs + 250, 60_000));
+    return () => window.clearTimeout(timer);
+  }, [onlinePendingInvite]);
 
   const pendingStatsRef = useRef<GameStatistics>({
     katanaSwings: 0,
@@ -2728,6 +2796,14 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
     stateRef.current.onGainExpAll(expAmt, `Missão Entregue: ${curQ.title}`);
     soundEngine.playLevelUp();
 
+    if (template.id === 'woodcutter_timber') {
+      tutorialTrackerRef.current.completedFirstQuest = true;
+      tutorialTrackerRef.current.dirty = true;
+      setTutorialProgress((prev) =>
+        prev.completedFirstQuest ? prev : { ...prev, completedFirstQuest: true }
+      );
+    }
+
     syncActiveQuest(null);
     setActiveNpcDialogueQuestId(null);
     setCombatBanner(
@@ -2742,7 +2818,75 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
   const activeNavModalRef = useRef(activeNavModal);
   activeNavModalRef.current = activeNavModal;
   const [isTopOptionsOpen, setIsTopOptionsOpen] = useState<boolean>(false);
+  const [isWorldGuideModalOpen, setIsWorldGuideModalOpen] = useState<boolean>(false);
   const [isBreathingMenuOpen, setIsBreathingMenuOpen] = useState<boolean>(false);
+  const [tutorialProgress, setTutorialProgress] = useState<TutorialLiveProgress>({
+    moved: false,
+    cameraRotated: false,
+    sprinted: false,
+    jumped: false,
+    rolled: false,
+    attacked: false,
+    guarded: false,
+    breathed: false,
+    completedFirstQuest: false,
+    saburoDistanceMeters: 12,
+  });
+  const hasCompletedTutorialRef = useRef<boolean>(hasCompletedTutorial);
+  hasCompletedTutorialRef.current = hasCompletedTutorial;
+  const tutorialTrackerRef = useRef({
+    movedDist: 0,
+    camTurnedRad: 0,
+    breathSec: 0,
+    lastX: Number.NaN,
+    lastZ: Number.NaN,
+    lastYaw: Number.NaN,
+    lastPitch: Number.NaN,
+    moved: false,
+    cameraRotated: false,
+    sprinted: false,
+    jumped: false,
+    rolled: false,
+    attacked: false,
+    guarded: false,
+    breathed: false,
+    completedFirstQuest: false,
+    lastPublishedSaburoDist: -1,
+    dirty: false,
+  });
+  const resetTutorialTracker = useCallback(() => {
+    const tr = tutorialTrackerRef.current;
+    tr.movedDist = 0;
+    tr.camTurnedRad = 0;
+    tr.breathSec = 0;
+    tr.lastX = Number.NaN;
+    tr.lastZ = Number.NaN;
+    tr.lastYaw = Number.NaN;
+    tr.lastPitch = Number.NaN;
+    tr.moved = false;
+    tr.cameraRotated = false;
+    tr.sprinted = false;
+    tr.jumped = false;
+    tr.rolled = false;
+    tr.attacked = false;
+    tr.guarded = false;
+    tr.breathed = false;
+    tr.completedFirstQuest = false;
+    tr.lastPublishedSaburoDist = -1;
+    tr.dirty = false;
+    setTutorialProgress({
+      moved: false,
+      cameraRotated: false,
+      sprinted: false,
+      jumped: false,
+      rolled: false,
+      attacked: false,
+      guarded: false,
+      breathed: false,
+      completedFirstQuest: false,
+      saburoDistanceMeters: 12,
+    });
+  }, []);
   const [isPcControlsExpanded, setIsPcControlsExpanded] = useState<boolean>(() => {
     try {
       const saved = window.localStorage.getItem('taisho_pc_controls_expanded');
@@ -3077,6 +3221,7 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
     activeNpcDialogueQuestId !== null ||
     activeSignpostMessage !== null ||
     isTopOptionsOpen ||
+    isWorldGuideModalOpen ||
     playerDeathUI.showScreen;
 
   const [dockCollapsed, setDockCollapsed] = useState(true);
@@ -4000,6 +4145,10 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
 
     const activeRoadCurbColliders: ObbCollider[] = [];
     const streamedTreeColliders: CircleCollider[] = [];
+    const TREE_GRID_CELL = 12;
+    const treeCellKey = (cx: number, cz: number) => ((cx + 16384) << 15) | (cz + 16384);
+    const streamedTreeGrid = new Map<number, CircleCollider[]>();
+    const streamedTreeCellPool: CircleCollider[][] = [];
     const roadCurbGeo = new THREE.BoxGeometry(0.38, 0.42, 1.62);
 
     // Lightweight Sloped Roof Height Volumes for O(1) Raindrop Surface Contact (Zero Raycasts!)
@@ -10167,6 +10316,11 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
 
       activeRoadCurbColliders.length = 0;
       streamedTreeColliders.length = 0;
+      for (const cell of streamedTreeGrid.values()) {
+        cell.length = 0;
+        streamedTreeCellPool.push(cell);
+      }
+      streamedTreeGrid.clear();
 
       // 1. Stream Decorative Road Curbs ONLY on main inter-village roads (legs 0..3), NEVER on natural dirt trails (legs >= 4)
       for (let i = 0; i < MOUNTAIN_TRAIL_SEGMENTS.length && curbsPlaced < MAX_ROAD_CURBS; i++) {
@@ -10332,7 +10486,18 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
             }
 
             if (placedTree && tDistSq < 32 * 32) {
-              streamedTreeColliders.push({ x: tx, z: tz, r: cellData.treeColliderRadius[ti] });
+              const tc: CircleCollider = { x: tx, z: tz, r: cellData.treeColliderRadius[ti] };
+              streamedTreeColliders.push(tc);
+              const tKey = treeCellKey(
+                Math.floor(tx / TREE_GRID_CELL),
+                Math.floor(tz / TREE_GRID_CELL)
+              );
+              let tCell = streamedTreeGrid.get(tKey);
+              if (!tCell) {
+                tCell = streamedTreeCellPool.pop() ?? [];
+                streamedTreeGrid.set(tKey, tCell);
+              }
+              tCell.push(tc);
             }
           }
 
@@ -11014,6 +11179,22 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
     dummyMeshes.push(flameMansion.dummyPivot);
     dummyMeshes.push(waterHouse.dummyPivot);
 
+    // Pre-index all static harvestable trees into a zero-GC 2D spatial hash grid (12m cells)
+    const harvestTreeGrid = new Map<number, typeof harvestableTrees>();
+    for (let hi = 0; hi < harvestableTrees.length; hi++) {
+      const ht = harvestableTrees[hi];
+      const hKey = treeCellKey(
+        Math.floor(ht.group.position.x / TREE_GRID_CELL),
+        Math.floor(ht.group.position.z / TREE_GRID_CELL)
+      );
+      let hCell = harvestTreeGrid.get(hKey);
+      if (!hCell) {
+        hCell = [];
+        harvestTreeGrid.set(hKey, hCell);
+      }
+      hCell.push(ht);
+    }
+
     const resolveWorldCollisions = (
       pos: THREE.Vector3,
       radius: number,
@@ -11192,31 +11373,44 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
         // Road curb stones are purely decorative low verge stones so players never snag on invisible trail borders
 
         if (includeTrees) {
-          for (let i = 0; i < harvestableTrees.length; i++) {
-            const t = harvestableTrees[i];
-            if (t.isFallen) continue;
-            const dx = pos.x - t.group.position.x;
-            const dz = pos.z - t.group.position.z;
-            const minR = 0.22 + radius;
-            const distSq = dx * dx + dz * dz;
-            if (distSq < minR * minR && distSq > 1e-8) {
-              const dist = Math.sqrt(distSq);
-              const push = minR - dist;
-              pos.x += (dx / dist) * push;
-              pos.z += (dz / dist) * push;
-            }
-          }
-          for (let i = 0; i < streamedTreeColliders.length; i++) {
-            const tc = streamedTreeColliders[i];
-            const dx = pos.x - tc.x;
-            const dz = pos.z - tc.z;
-            const minR = tc.r + radius;
-            const distSq = dx * dx + dz * dz;
-            if (distSq < minR * minR && distSq > 1e-8) {
-              const dist = Math.sqrt(distSq);
-              const push = minR - dist;
-              pos.x += (dx / dist) * push;
-              pos.z += (dz / dist) * push;
+          const pcx = Math.floor(pos.x / TREE_GRID_CELL);
+          const pcz = Math.floor(pos.z / TREE_GRID_CELL);
+          for (let dcx = -1; dcx <= 1; dcx++) {
+            for (let dcz = -1; dcz <= 1; dcz++) {
+              const cKey = treeCellKey(pcx + dcx, pcz + dcz);
+              const hCell = harvestTreeGrid.get(cKey);
+              if (hCell) {
+                for (let i = 0; i < hCell.length; i++) {
+                  const t = hCell[i];
+                  if (t.isFallen) continue;
+                  const dx = pos.x - t.group.position.x;
+                  const dz = pos.z - t.group.position.z;
+                  const minR = 0.22 + radius;
+                  const distSq = dx * dx + dz * dz;
+                  if (distSq < minR * minR && distSq > 1e-8) {
+                    const dist = Math.sqrt(distSq);
+                    const push = minR - dist;
+                    pos.x += (dx / dist) * push;
+                    pos.z += (dz / dist) * push;
+                  }
+                }
+              }
+              const sCell = streamedTreeGrid.get(cKey);
+              if (sCell) {
+                for (let i = 0; i < sCell.length; i++) {
+                  const tc = sCell[i];
+                  const dx = pos.x - tc.x;
+                  const dz = pos.z - tc.z;
+                  const minR = tc.r + radius;
+                  const distSq = dx * dx + dz * dz;
+                  if (distSq < minR * minR && distSq > 1e-8) {
+                    const dist = Math.sqrt(distSq);
+                    const push = minR - dist;
+                    pos.x += (dx / dist) * push;
+                    pos.z += (dz / dist) * push;
+                  }
+                }
+              }
             }
           }
         }
@@ -11296,7 +11490,7 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
     scene.add(slayer.root);
     slayerRigRef.current = slayer;
 
-    // --- ONLINE MULTIPLAYER REMOTE AVATARS (Strictly active ONLY when worldMode === 'online') ---
+    // --- ONLINE MULTIPLAYER REMOTE AVATARS & SHARED WORLD SYNC (Strictly active ONLY when worldMode === 'online') ---
     interface RemoteOnlineAvatar {
       id: string;
       profile: OnlinePlayerProfile;
@@ -11306,6 +11500,7 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
         texture: THREE.CanvasTexture;
         material: THREE.SpriteMaterial;
       };
+      interpBuffer: RemotePlayerInterpBuffer;
       targetX: number;
       targetY: number;
       targetZ: number;
@@ -11321,25 +11516,180 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
       isKatanaSheathed: boolean;
       actionState: OnlineActionState;
       comboStep: number;
+      hp: number;
+      maxHp: number;
+      partyId: string | null;
+      inSafeZone: boolean;
+      knockedOutUntilMs: number;
+      skillStyle: OnlineSkillStyleKey | null;
+      skillForm: number;
+      skillProg: number;
+      guardRecoilTimer: number;
       swingTimer: number;
       swingDuration: number;
       rollTimer: number;
+      rollDuration: number;
+      rollDirX: number;
+      rollDirZ: number;
+      exerciseTimer: number;
+      wasGrounded: boolean;
+      airMinVy: number;
+      strideDistAccum: number;
+      footSide: 1 | -1;
+      prevMoveDirX: number;
+      prevMoveDirZ: number;
+      skidCooldown: number;
+      auraSparkAccum: number;
+      animFrameTick: number;
+      shownPartyTag: boolean;
+      wasVisible: boolean;
+      breathPuffAccum: number;
+      lastTrailPos: THREE.Vector3;
+    }
+
+    interface ActiveRemoteTrail {
+      sourceId: string;
+      kind: 'dodge_roll' | 'breathing_form';
+      style: string;
+      formIndex: number;
+      elapsed: number;
+      duration: number;
+      emitAccum: number;
+      dirX: number;
+      dirZ: number;
+      didDashBurst: boolean;
+      didLandBurst: boolean;
+      prevPos: THREE.Vector3;
     }
 
     const remoteAvatars = new Map<string, RemoteOnlineAvatar>();
+    const sharedOniById = new Map<string, OniEntity>();
+    const sharedOniInterpBuffers = new Map<string, RemoteOniInterpBuffer>();
+    const harvestableTreeById = new Map<string, (typeof harvestableTrees)[number]>();
+    if (isOnlineMode) {
+      for (let ti = 0; ti < harvestableTrees.length; ti++) {
+        harvestableTreeById.set(harvestableTrees[ti].id, harvestableTrees[ti]);
+      }
+    }
+    const playedDeathVfxIds = new Set<string>();
+    const activeRemoteTrails: ActiveRemoteTrail[] = [];
+    const adaptiveInterpClock = new AdaptiveInterpClock();
     let onlineClient: OnlineMultiplayerClient | null = null;
     let onlineHudSyncAccum = 0;
+    let onlineWorldClockBaseMs = 0;
+    let onlineServerWeather: SharedWeatherType | null = null;
+    let onlinePartiesList: OnlinePartySnapshot[] = [];
+    let localKnockoutUntilMs = 0;
+    let lastKnockoutUiTenths = -1;
+    let lastSafeZoneUi = true;
+    let remoteVfxTokens = 20;
+
+    // Pre-allocated zero-GC scratch structures for interpolation, VFX replay & collision
+    const _remoteVfxOrigin = new THREE.Vector3();
+    const _remoteVfxFwd = new THREE.Vector3();
+    const _remoteVfxRight = new THREE.Vector3();
+    const _remoteVfxTarget = new THREE.Vector3();
+    const _remoteBreathMouth = new THREE.Vector3();
+    const _remoteBreathFwd = new THREE.Vector3();
+    const _remoteBreathQuat = new THREE.Quaternion();
+    const _remotePlayerSampleOut: RemotePlayerSampleOut = {
+      x: 0,
+      y: 0,
+      z: 0,
+      yaw: 0,
+      vx: 0,
+      vy: 0,
+      vz: 0,
+      forwardSpeed: 0,
+      isGrounded: true,
+      snapped: false,
+      extrapolating: false,
+    };
+    const _remoteOniSampleOut: RemoteOniSampleOut = {
+      x: 0,
+      z: 0,
+      yaw: 0,
+      snapped: false,
+    };
+
+    const getMyPartyId = (): string | null => {
+      const sid = onlineClient?.selfId;
+      if (!sid) return null;
+      for (let i = 0; i < onlinePartiesList.length; i++) {
+        if (onlinePartiesList[i].memberIds.includes(sid)) return onlinePartiesList[i].id;
+      }
+      return null;
+    };
+
+    const isInMyParty = (otherPlayerId: string): boolean => {
+      const myPid = getMyPartyId();
+      if (!myPid) return false;
+      for (let i = 0; i < onlinePartiesList.length; i++) {
+        if (onlinePartiesList[i].id === myPid) {
+          return onlinePartiesList[i].memberIds.includes(otherPlayerId);
+        }
+      }
+      return false;
+    };
+
+    const thunderFormProfileByIdx = new Map<number, string>(
+      THUNDER_BREATHING_FORMS.map((f) => [f.index, f.animationProfile])
+    );
+    const flameFormProfileByIdx = new Map<number, string>(
+      FLAME_BREATHING_FORMS.map((f) => [f.index, f.animationProfile])
+    );
+    const waterFormProfileByIdx = new Map<number, string>(
+      WATER_BREATHING_FORMS.map((f) => [f.index, f.animationProfile])
+    );
+
+    const getAdaptiveParticleQuality = (
+      distMeters: number
+    ): 'baixa' | 'alta' | null => {
+      const userQuality = stateRef.current.settings.particleQuality || 'alta';
+      if (userQuality === 'desligada' || distMeters > 125) return null;
+      return userQuality === 'baixa' ? 'baixa' : 'alta';
+    };
+
+    const consumeRemoteVfxToken = (cost = 1): boolean => {
+      if (remoteVfxTokens < cost) return false;
+      remoteVfxTokens -= cost;
+      return true;
+    };
 
     const disposeRemoteAvatar = (avatar: RemoteOnlineAvatar) => {
       scene.remove(avatar.rig.root);
-      avatar.rig.clothMeshes.forEach((c) => c.sim.dispose());
+      disposeSlayerCharacter(avatar.rig);
       avatar.nameplate.texture.dispose();
       avatar.nameplate.material.dispose();
+      for (let i = activeRemoteTrails.length - 1; i >= 0; i--) {
+        if (activeRemoteTrails[i].sourceId === avatar.id) {
+          activeRemoteTrails.splice(i, 1);
+        }
+      }
     };
 
-    const spawnOrUpdateRemoteAvatar = (snapshot: OnlinePlayerSnapshot) => {
+    const refreshRemoteAvatarNameplate = (av: RemoteOnlineAvatar) => {
+      const inMyParty = isInMyParty(av.id);
+      av.shownPartyTag = inMyParty;
+      const badgeLabel = inMyParty
+        ? `[PARTY] ${av.profile.slayerRankLabel}`
+        : av.profile.slayerRankLabel;
+      updateOverheadIdentitySprite(av.nameplate.texture, {
+        name: av.profile.name,
+        powerLevel: av.profile.geralPower,
+        kind: 'slayer',
+        classification: badgeLabel,
+      });
+    };
+
+    const spawnOrUpdateRemoteAvatar = (
+      snapshot: OnlinePlayerSnapshot,
+      snapshotTimeMs?: number
+    ) => {
       if (isDisposed || !isOnlineMode) return;
       if (onlineClient?.selfId && snapshot.id === onlineClient.selfId) return;
+      const sampleTime =
+        snapshotTimeMs ?? (onlineClient ? onlineClient.getEstimatedServerNowMs() : Date.now());
 
       const existing = remoteAvatars.get(snapshot.id);
       if (existing) {
@@ -11358,6 +11708,26 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
         existing.isKatanaSheathed = snapshot.isKatanaSheathed;
         existing.actionState = snapshot.actionState;
         existing.comboStep = snapshot.comboStep;
+        existing.hp = snapshot.hp;
+        existing.maxHp = snapshot.maxHp;
+        existing.partyId = snapshot.partyId;
+        existing.inSafeZone = snapshot.inSafeZone;
+        existing.knockedOutUntilMs = snapshot.knockedOutUntilMs;
+        existing.skillStyle = snapshot.skillStyle ?? null;
+        existing.skillForm = snapshot.skillForm ?? 0;
+        existing.skillProg = (snapshot.skillProg ?? 0) / 100;
+        existing.interpBuffer.push(
+          sampleTime,
+          snapshot.x,
+          snapshot.y,
+          snapshot.z,
+          snapshot.yaw,
+          snapshot.vx,
+          snapshot.vy,
+          snapshot.vz,
+          snapshot.forwardSpeed,
+          snapshot.isGrounded
+        );
         return;
       }
 
@@ -11379,16 +11749,22 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
       }
       rig.setKatanaSheathed(snapshot.isKatanaSheathed, true);
       rig.setBreathingState(snapshot.isBreathing);
-      rig.root.position.set(snapshot.x, snapshot.y, snapshot.z);
+      const initY = snapshot.isGrounded
+        ? Math.max(snapshot.y, groundHeightAt(snapshot.x, snapshot.z))
+        : snapshot.y;
+      rig.root.position.set(snapshot.x, initY, snapshot.z);
       rig.root.rotation.y = snapshot.yaw;
       rig.prevWorldPos.copy(rig.root.position);
       rig.prevWorldRotY = snapshot.yaw;
 
+      const inParty = isInMyParty(snapshot.id);
       const nameplateRes = createOverheadIdentitySprite({
         name: snapshot.profile.name,
         powerLevel: snapshot.profile.geralPower,
         kind: 'slayer',
-        classification: snapshot.profile.slayerRankLabel,
+        classification: inParty
+          ? `[PARTY] ${snapshot.profile.slayerRankLabel}`
+          : snapshot.profile.slayerRankLabel,
       });
       nameplateRes.sprite.position.set(0, 2.28, 0);
       nameplateRes.sprite.visible = true;
@@ -11405,8 +11781,16 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
           texture: nameplateRes.texture,
           material: nameplateRes.material,
         },
+        interpBuffer: new RemotePlayerInterpBuffer(
+          snapshot.x,
+          initY,
+          snapshot.z,
+          snapshot.yaw,
+          sampleTime,
+          snapshot.isGrounded
+        ),
         targetX: snapshot.x,
-        targetY: snapshot.y,
+        targetY: initY,
         targetZ: snapshot.z,
         targetYaw: snapshot.yaw,
         vx: snapshot.vx,
@@ -11420,15 +11804,877 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
         isKatanaSheathed: snapshot.isKatanaSheathed,
         actionState: snapshot.actionState,
         comboStep: snapshot.comboStep,
+        hp: snapshot.hp,
+        maxHp: snapshot.maxHp,
+        partyId: snapshot.partyId,
+        inSafeZone: snapshot.inSafeZone,
+        knockedOutUntilMs: snapshot.knockedOutUntilMs,
+        skillStyle: snapshot.skillStyle ?? null,
+        skillForm: snapshot.skillForm ?? 0,
+        skillProg: (snapshot.skillProg ?? 0) / 100,
+        guardRecoilTimer: 0,
         swingTimer: 0,
         swingDuration: 0.48,
         rollTimer: 0,
+        rollDuration: 0.48,
+        rollDirX: Math.sin(snapshot.yaw),
+        rollDirZ: Math.cos(snapshot.yaw),
+        exerciseTimer: 0,
+        wasGrounded: snapshot.isGrounded,
+        airMinVy: 0,
+        strideDistAccum: 0,
+        footSide: 1,
+        prevMoveDirX: Math.sin(snapshot.yaw),
+        prevMoveDirZ: Math.cos(snapshot.yaw),
+        skidCooldown: 0,
+        auraSparkAccum: 0,
+        animFrameTick: 0,
+        shownPartyTag: inParty,
+        wasVisible: false,
+        breathPuffAccum: 0,
+        lastTrailPos: new THREE.Vector3(snapshot.x, initY, snapshot.z),
       });
+    };
+
+    const applyOnlineRuinSnapshot = (ruinSnap: OnlineRuinSnapshot) => {
+      if (isDisposed || !isOnlineMode) return;
+      const ruinRef =
+        ruinSnap.ruinId === 'wadatsumi'
+          ? wadatsumiRuinRef
+          : ruinSnap.ruinId === 'mizuchi'
+          ? mizuchiRuinRef
+          : ruinSnap.ruinId === 'kagutsuchi'
+          ? kagutsuchiRuinRef
+          : ruinSnap.ruinId === 'emmei'
+          ? emmeiRuinRef
+          : ruinSnap.ruinId === 'narukami'
+          ? narukamiRuinRef
+          : raikoRuinRef;
+      const ruinSetter =
+        ruinSnap.ruinId === 'wadatsumi'
+          ? wadatsumiRuinSetter
+          : ruinSnap.ruinId === 'mizuchi'
+          ? mizuchiRuinSetter
+          : ruinSnap.ruinId === 'kagutsuchi'
+          ? kagutsuchiRuinSetter
+          : ruinSnap.ruinId === 'emmei'
+          ? emmeiRuinSetter
+          : ruinSnap.ruinId === 'narukami'
+          ? narukamiRuinSetter
+          : raikoRuinSetter;
+
+      const cur = ruinRef.current;
+      const merged: RaikoRuinState = {
+        ...cur,
+        currentRank: ruinSnap.currentRank,
+        nextRankChangeAt: ruinSnap.nextRankChangeAt,
+        bossDefeated: ruinSnap.bossDefeated,
+        openedChestIds: [...ruinSnap.openedChestIds],
+        nextResetAt: ruinSnap.nextResetAt,
+        cycleEpoch: ruinSnap.cycleEpoch,
+      };
+      ruinRef.current = merged;
+      ruinSetter?.(merged);
+    };
+
+    const applyOnlineTreeUpdate = (
+      treeId: string,
+      chopped: boolean,
+      fallDirYaw: number,
+      respawnAtMs: number,
+      silent = false
+    ) => {
+      if (isDisposed || !isOnlineMode) return;
+      const tree = harvestableTreeById.get(treeId);
+      if (!tree) return;
+      const serverNow = onlineClient ? onlineClient.getEstimatedServerNowMs() : Date.now();
+      if (chopped) {
+        const remainingSec = Math.max(1.5, (respawnAtMs - serverNow) / 1000);
+        if (!tree.isFallen) {
+          tree.isFallen = true;
+          tree.hp = 0;
+          tree.fallAngle = silent ? Math.PI * 0.48 : 0;
+          tree.fallDirYaw = fallDirYaw;
+          tree.dissolveTimer = silent ? 1.8 : 0;
+          tree.lastBurstStep = silent ? 3 : 0;
+          tree.hitGroundEmitted = silent;
+          tree.respawnTimer = remainingSec;
+          if (!silent) {
+            const dist = Math.hypot(
+              tree.group.position.x - slayer.root.position.x,
+              tree.group.position.z - slayer.root.position.z
+            );
+            if (dist < 65) {
+              soundEngine.playTreeFall();
+              spawnTreeDisintegrationBurst(
+                tree.group.position.x,
+                tree.baseY + 1.8,
+                tree.group.position.z,
+                12,
+                tree.foliageColorHex,
+                0.42,
+                0.85
+              );
+            }
+          }
+        } else {
+          tree.respawnTimer = remainingSec;
+        }
+      } else if (tree.isFallen) {
+        tree.isFallen = false;
+        tree.fallAngle = 0;
+        tree.dissolveTimer = 0;
+        tree.lastBurstStep = 0;
+        tree.hitGroundEmitted = false;
+        tree.wobbleX = 0;
+        tree.respawnTimer = 0;
+        tree.hp = tree.maxHp;
+        tree.group.position.y = tree.baseY;
+        tree.group.rotation.set(0, tree.baseRotY, 0);
+        tree.trunkMesh.scale.set(1, 1, 1);
+        tree.trunkMesh.updateMatrix();
+        tree.canopyMesh.scale.set(1, 1, 1);
+        tree.canopyMesh.position.set(0, 0, 0);
+        tree.canopyMesh.updateMatrix();
+        if (tree.notchMesh) {
+          tree.notchMesh.scale.set(1, 1, 1);
+          tree.notchMesh.updateMatrix();
+        }
+        tree.group.visible = true;
+        tree.group.updateMatrix();
+      }
+    };
+
+    const removeOnlineOniById = (oniId: string, allowDyingAnimation = true) => {
+      const oni = sharedOniById.get(oniId);
+      if (!oni) return;
+      if (allowDyingAnimation && oni.combatState === 'dying') return;
+      sharedOniById.delete(oniId);
+      sharedOniInterpBuffers.delete(oniId);
+      if (lockedOni === oni) {
+        lockedOni = null;
+        setIsLockedOnUI(false);
+        setLockedOniReticleUI({ visible: false, xPct: 50, yPct: 50, postureBroken: false });
+      }
+      scene.remove(oni.group);
+      disposeOniEntity(oni);
+      const idx = activeOnis.indexOf(oni);
+      if (idx !== -1) activeOnis.splice(idx, 1);
+    };
+
+    const upsertSharedOniSpawn = (sOni: OnlineOniSnapshot, sampleTimeMs: number) => {
+      if (isDisposed || !isOnlineMode) return;
+      const existing = sharedOniById.get(sOni.id);
+      if (existing) {
+        existing.maxHp = sOni.maxHp;
+        existing.hp = sOni.hp;
+        existing.maxPosture = sOni.maxPosture;
+        existing.posture = sOni.posture;
+        existing.onlineTargetX = sOni.x;
+        existing.onlineTargetZ = sOni.z;
+        existing.onlineTargetYaw = sOni.yaw;
+        sharedOniInterpBuffers.get(sOni.id)?.push(sampleTimeMs, sOni.x, sOni.z, sOni.yaw);
+        return;
+      }
+
+      const totalLvl = computeOverallHunterRank(stateRef.current.attributes).attributeSumLevel;
+      const gy = groundHeightAt(sOni.x, sOni.z);
+      const created = buildOniEntity(
+        sOni.id,
+        sOni.x,
+        sOni.z,
+        gy,
+        totalLvl,
+        true,
+        {
+          ruinRank: sOni.ruinRank,
+          ruinId: sOni.ruinId,
+          isRuinBoss: sOni.isRuinBoss,
+          forcedTier: sOni.tier,
+          forcedPowerLevel: sOni.powerLevel,
+          forcedName: sOni.name,
+        }
+      );
+      created.isOnlineShared = true;
+      created.maxHp = sOni.maxHp;
+      created.hp = sOni.hp;
+      created.maxPosture = sOni.maxPosture;
+      created.posture = sOni.posture;
+      created.expReward = sOni.expReward;
+      created.onlineTargetX = sOni.x;
+      created.onlineTargetZ = sOni.z;
+      created.onlineTargetYaw = sOni.yaw;
+      created.onlineLastAttackTick = sOni.attackTick;
+      created.combatState =
+        sOni.state === 'downed'
+          ? 'downed'
+          : sOni.state === 'dying'
+          ? 'dying'
+          : sOni.state === 'posture_broken'
+          ? 'posture_broken'
+          : sOni.state === 'spawning'
+          ? 'spawning'
+          : 'patrol';
+      scene.add(created.group);
+      activeOnis.push(created);
+      sharedOniById.set(sOni.id, created);
+      sharedOniInterpBuffers.set(
+        sOni.id,
+        new RemoteOniInterpBuffer(sOni.x, sOni.z, sOni.yaw, sampleTimeMs)
+      );
+    };
+
+    const applySharedOniDeltas = (deltas: OnlineTickOniDelta[], sampleTimeMs: number) => {
+      if (isDisposed || !isOnlineMode) return;
+      for (let i = 0; i < deltas.length; i++) {
+        const d = deltas[i];
+        const existing = sharedOniById.get(d.id);
+        if (!existing) continue;
+        if (d.hp < existing.hp) {
+          existing.hitFlashTimer = Math.max(existing.hitFlashTimer, 0.18);
+        }
+        existing.hp = d.hp;
+        existing.posture = d.p;
+        existing.onlineTargetX = d.x;
+        existing.onlineTargetZ = d.z;
+        existing.onlineTargetYaw = d.yaw;
+        sharedOniInterpBuffers.get(d.id)?.push(sampleTimeMs, d.x, d.z, d.yaw);
+
+        if (d.st === 'dying' && existing.combatState !== 'dying') {
+          existing.combatState = 'dying';
+          existing.stateDuration = 1.15;
+          existing.stateTimer = 1.15;
+          if (lockedOni === existing) {
+            lockedOni = null;
+            setIsLockedOnUI(false);
+            setLockedOniReticleUI({ visible: false, xPct: 50, yPct: 50, postureBroken: false });
+          }
+        } else if (
+          d.st === 'downed' &&
+          existing.combatState !== 'downed' &&
+          existing.combatState !== 'dying'
+        ) {
+          existing.combatState = 'downed';
+          existing.stateDuration = 10.0;
+          existing.stateTimer = 10.0;
+        } else if (
+          d.st === 'posture_broken' &&
+          existing.combatState !== 'posture_broken' &&
+          existing.combatState !== 'downed' &&
+          existing.combatState !== 'dying'
+        ) {
+          existing.combatState = 'posture_broken';
+          existing.stateDuration = 4.5;
+          existing.stateTimer = 4.5;
+          const oniDist = Math.hypot(
+            existing.group.position.x - slayer.root.position.x,
+            existing.group.position.z - slayer.root.position.z
+          );
+          if (oniDist < 42) {
+            soundEngine.playPostureBreak();
+            if (lockedOni === existing || oniDist < 22) {
+              setCombatBanner(
+                `⚡ POSTURA QUEBRADA em ${existing.name}! Aperte [J] para CRÍTICO!`
+              );
+            }
+          }
+        } else if (
+          d.st === 'attack' &&
+          (existing.onlineLastAttackTick ?? 0) < d.atk
+        ) {
+          existing.onlineLastAttackTick = d.atk;
+          existing.combatState = 'strike';
+          existing.stateDuration = 0.52;
+          existing.stateTimer = 0.52;
+          existing.attackHitApplied = false;
+        } else if (
+          d.st !== 'dying' &&
+          d.st !== 'downed' &&
+          d.st !== 'posture_broken' &&
+          existing.combatState !== 'strike' &&
+          existing.combatState !== 'stagger'
+        ) {
+          existing.combatState = d.st === 'chase' ? 'chase' : 'patrol';
+        }
+      }
+    };
+
+    const reconcileInitialSharedOnis = (serverOnis: OnlineOniSnapshot[], sampleTimeMs: number) => {
+      if (isDisposed || !isOnlineMode) return;
+      const keepIds = new Set<string>();
+      for (let i = 0; i < serverOnis.length; i++) {
+        keepIds.add(serverOnis[i].id);
+        upsertSharedOniSpawn(serverOnis[i], sampleTimeMs);
+      }
+      for (const existingId of Array.from(sharedOniById.keys())) {
+        if (!keepIds.has(existingId)) {
+          removeOnlineOniById(existingId, false);
+        }
+      }
+    };
+
+    const registerRemoteTrail = (
+      sourceId: string,
+      kind: 'dodge_roll' | 'breathing_form',
+      style: string,
+      formIndex: number,
+      duration: number,
+      dirX: number,
+      dirZ: number,
+      startPos: THREE.Vector3
+    ) => {
+      // Replace any active trail of the same kind from this player
+      for (let i = activeRemoteTrails.length - 1; i >= 0; i--) {
+        if (activeRemoteTrails[i].sourceId === sourceId && activeRemoteTrails[i].kind === kind) {
+          activeRemoteTrails.splice(i, 1);
+        }
+      }
+      if (activeRemoteTrails.length >= 16) {
+        activeRemoteTrails.shift();
+      }
+      activeRemoteTrails.push({
+        sourceId,
+        kind,
+        style,
+        formIndex,
+        elapsed: 0,
+        duration: Math.max(0.25, Math.min(4.5, duration)),
+        emitAccum: 0,
+        dirX,
+        dirZ,
+        didDashBurst: false,
+        didLandBurst: false,
+        prevPos: startPos.clone(),
+      });
+    };
+
+    const getRemoteBreathingAccentHex = (style: string | null | undefined): number | null => {
+      if (!style) return null;
+      if (style === THUNDER_BREATHING_NAME || style === 'thunder') return 0xfacc15;
+      if (style === FLAME_BREATHING_NAME || style === 'flame') return 0xf97316;
+      if (style === WATER_BREATHING_NAME || style === 'water') return 0x38bdf8;
+      return null;
+    };
+
+    const replayRemoteVfxEvent = (ev: OnlineVfxEvent) => {
+      if (isDisposed || !isOnlineMode) return;
+
+      // Anchor player-originated VFX to live interpolated avatar position when nearby so effects never lag behind!
+      let ox = ev.x;
+      let oy = ev.y;
+      let oz = ev.z;
+      const sourceAvatar = remoteAvatars.get(ev.sourceId);
+      if (
+        sourceAvatar &&
+        (ev.kind === 'slash_basic' ||
+          ev.kind === 'breathing_form' ||
+          ev.kind === 'dodge_roll' ||
+          ev.kind === 'parry_flash' ||
+          ev.kind === 'guard_block' ||
+          ev.kind === 'katana_ground')
+      ) {
+        const dxAv = sourceAvatar.rig.root.position.x - ev.x;
+        const dzAv = sourceAvatar.rig.root.position.z - ev.z;
+        if (dxAv * dxAv + dzAv * dzAv <= 6.5 * 6.5) {
+          ox = sourceAvatar.rig.root.position.x;
+          oy = sourceAvatar.rig.root.position.y;
+          oz = sourceAvatar.rig.root.position.z;
+        }
+      }
+
+      const dist = Math.hypot(ox - slayer.root.position.x, oz - slayer.root.position.z);
+      const q = getAdaptiveParticleQuality(dist);
+      if (!q) return;
+
+      const sinY = Math.sin(ev.yaw);
+      const cosY = Math.cos(ev.yaw);
+      _remoteVfxOrigin.set(ox, oy, oz);
+      _remoteVfxFwd.set(sinY, 0, cosY);
+      _remoteVfxRight.set(cosY, 0, -sinY);
+
+      if (ev.kind === 'oni_death') {
+        if (playedDeathVfxIds.has(ev.sourceId)) return;
+        playedDeathVfxIds.add(ev.sourceId);
+        if (playedDeathVfxIds.size > 160) {
+          const first = playedDeathVfxIds.values().next().value;
+          if (first) playedDeathVfxIds.delete(first);
+        }
+        const matched = sharedOniById.get(ev.sourceId);
+        if (matched) {
+          spawnOniDeathParticles(matched);
+        } else {
+          spawnOniDeathParticlesAt(ox, groundHeightAt(ox, oz), oz, 1.0);
+        }
+        return;
+      }
+
+      if (ev.kind === 'oni_sunburn') {
+        if (!consumeRemoteVfxToken(0.5)) return;
+        const matched = sharedOniById.get(ev.sourceId);
+        if (matched) spawnOniSunBurnParticles(matched);
+        return;
+      }
+
+      if (ev.kind === 'tree_chop') {
+        if (!consumeRemoteVfxToken(0.5)) return;
+        spawnTreeDisintegrationBurst(
+          ox,
+          Math.max(oy, groundHeightAt(ox, oz) + 0.9),
+          oz,
+          q === 'baixa' ? 4 : 7,
+          0x487a39,
+          0.25,
+          0.55
+        );
+        return;
+      }
+
+      // High-priority signature combat VFX within 45m bypass token dropping so duels & skills always display in full
+      const isPriorityCloseVfx =
+        dist < 45 &&
+        (ev.kind === 'breathing_form' ||
+          ev.kind === 'knockout' ||
+          ev.kind === 'parry_flash' ||
+          ev.kind === 'dodge_roll');
+      if (!isPriorityCloseVfx && !consumeRemoteVfxToken(ev.kind === 'breathing_form' ? 1.5 : 1)) {
+        return;
+      }
+
+      if (ev.kind === 'slash_basic') {
+        // Synchronize swing animation on the exact frame the slash VFX arrives
+        if (sourceAvatar && sourceAvatar.swingTimer <= 0.08) {
+          sourceAvatar.swingDuration = ev.heavy ? 0.72 : 0.46;
+          sourceAvatar.swingTimer = sourceAvatar.swingDuration;
+          if (typeof ev.comboStep === 'number' && ev.comboStep > 0) {
+            sourceAvatar.comboStep = ev.comboStep;
+          }
+        }
+        if (ev.style === THUNDER_BREATHING_NAME) {
+          thunderVfx.emitBasicThunderSlash(
+            _remoteVfxOrigin,
+            _remoteVfxFwd,
+            _remoteVfxRight,
+            q,
+            Boolean(ev.heavy),
+            ev.comboStep || 1
+          );
+          if (dist < 28) soundEngine.playThunderSlash(ev.heavy ? 0.9 : 0.65);
+        } else if (ev.style === FLAME_BREATHING_NAME) {
+          flameVfx.emitBasicFlameSlash(
+            _remoteVfxOrigin,
+            _remoteVfxFwd,
+            _remoteVfxRight,
+            Boolean(ev.heavy),
+            ev.comboStep || 1,
+            q
+          );
+          if (dist < 28) soundEngine.playFlameSlash(Boolean(ev.heavy));
+        } else if (ev.style === WATER_BREATHING_NAME) {
+          waterVfx.emitBasicWaterSlash(
+            _remoteVfxOrigin,
+            _remoteVfxFwd,
+            _remoteVfxRight,
+            Boolean(ev.heavy),
+            ev.comboStep || 1,
+            q
+          );
+          if (dist < 28) soundEngine.playWaterSlash(Boolean(ev.heavy));
+        } else if (ev.style === 'unarmed') {
+          // Unarmed martial punch kinetic air/dust burst
+          groundVfx.spawnHeavyImpactBurst(
+            ox + sinY * 0.9,
+            oy + 1.2,
+            oz + cosY * 0.9,
+            sinY,
+            cosY,
+            Boolean(ev.heavy),
+            'fists',
+            null
+          );
+          if (dist < 20) soundEngine.playDodgeRoll();
+        } else {
+          // Non-breathing basic katana/axe swing spark arc
+          groundVfx.spawnHeavyImpactBurst(
+            ox + sinY * 1.1,
+            oy + 1.15,
+            oz + cosY * 1.1,
+            sinY,
+            cosY,
+            Boolean(ev.heavy),
+            'katana',
+            null
+          );
+          if (dist < 22) soundEngine.playKatanaSwing(ev.comboStep || 1);
+        }
+        // Heavy & combo-finisher slashes also kick up earth/sparks on the ground!
+        if (ev.heavy || ev.comboStep === 4) {
+          const strikeY = groundHeightAt(ox, oz);
+          const strikeSurf = detectGroundSurfaceAt(ox, oz, false);
+          groundVfx.spawnKatanaGroundStrike(
+            ox,
+            strikeY,
+            oz,
+            sinY,
+            cosY,
+            ev.heavy ? 'heavy' : 'combo_finisher',
+            strikeSurf,
+            wetness,
+            ev.style && ev.style !== 'unarmed' ? (ev.style as BreathingStyleId) : null,
+            ev.style === 'unarmed' ? 'fists' : 'katana'
+          );
+        }
+        return;
+      }
+
+      if (ev.kind === 'katana_ground') {
+        const strikeY = groundHeightAt(ox, oz);
+        const strikeSurf = detectGroundSurfaceAt(ox, oz, false);
+        groundVfx.spawnKatanaGroundStrike(
+          ox,
+          strikeY,
+          oz,
+          sinY,
+          cosY,
+          ev.heavy ? 'riposte' : 'heavy',
+          strikeSurf,
+          wetness,
+          ev.style && ev.style !== 'unarmed' ? (ev.style as BreathingStyleId) : null,
+          ev.style === 'unarmed' ? 'fists' : 'katana'
+        );
+        return;
+      }
+
+      if (ev.kind === 'parry_flash') {
+        const px = ox + sinY * 0.72;
+        const py = oy + 1.28;
+        const pz = oz + cosY * 0.72;
+        groundVfx.spawnHeavyImpactBurst(
+          px,
+          py,
+          pz,
+          sinY,
+          cosY,
+          true,
+          'katana',
+          (ev.style as BreathingStyleId | null) || null
+        );
+        if (ev.style === THUNDER_BREATHING_NAME) {
+          _remoteVfxTarget.set(px, py, pz);
+          thunderVfx.spawnJumpingThunderArcs(_remoteVfxTarget, [], q);
+        } else if (ev.style === FLAME_BREATHING_NAME) {
+          _remoteVfxTarget.set(px, py, pz);
+          flameVfx.spawnFlameImpactBurst(_remoteVfxTarget, q);
+        } else if (ev.style === WATER_BREATHING_NAME) {
+          _remoteVfxTarget.set(px, py, pz);
+          waterVfx.spawnWaterImpactBurst(_remoteVfxTarget, q);
+        }
+        if (sourceAvatar) {
+          sourceAvatar.swingDuration = 0.42;
+          sourceAvatar.swingTimer = 0.42;
+          sourceAvatar.actionState = 'parry';
+        }
+        if (dist < 32) soundEngine.playParryClash();
+        return;
+      }
+
+      if (ev.kind === 'guard_block') {
+        groundVfx.spawnHeavyImpactBurst(
+          ox + sinY * 0.62,
+          oy + 1.22,
+          oz + cosY * 0.62,
+          sinY,
+          cosY,
+          Boolean(ev.heavy),
+          'katana',
+          null
+        );
+        if (sourceAvatar) {
+          sourceAvatar.guardRecoilTimer = ev.heavy ? 0.55 : 0.28;
+          if (ev.heavy) {
+            sourceAvatar.swingDuration = 1.05;
+            sourceAvatar.swingTimer = 1.05;
+            sourceAvatar.actionState = 'guard_break';
+          }
+        }
+        if (dist < 28) soundEngine.playGuardImpact(Boolean(ev.heavy));
+        return;
+      }
+
+      if (ev.kind === 'breathing_form' && ev.formIndex) {
+        const dur = ev.durationSec ?? 0.9;
+        if (ev.style === THUNDER_BREATHING_NAME) {
+          thunderVfx.triggerThunderFormVfx(
+            ev.formIndex,
+            _remoteVfxOrigin,
+            _remoteVfxFwd,
+            _remoteVfxRight,
+            q
+          );
+          registerRemoteTrail(
+            ev.sourceId,
+            'breathing_form',
+            THUNDER_BREATHING_NAME,
+            ev.formIndex,
+            dur,
+            sinY,
+            cosY,
+            _remoteVfxOrigin
+          );
+          if (dist < 42) soundEngine.playThunderSkill(ev.formIndex);
+        } else if (ev.style === FLAME_BREATHING_NAME) {
+          flameVfx.triggerFlameFormVfx(
+            ev.formIndex,
+            _remoteVfxOrigin,
+            _remoteVfxFwd,
+            _remoteVfxRight,
+            q
+          );
+          registerRemoteTrail(
+            ev.sourceId,
+            'breathing_form',
+            FLAME_BREATHING_NAME,
+            ev.formIndex,
+            dur,
+            sinY,
+            cosY,
+            _remoteVfxOrigin
+          );
+          if (dist < 42) soundEngine.playFlameSkill(ev.formIndex);
+        } else if (ev.style === WATER_BREATHING_NAME) {
+          waterVfx.triggerWaterFormVfx(
+            ev.formIndex,
+            _remoteVfxOrigin,
+            _remoteVfxFwd,
+            _remoteVfxRight,
+            q
+          );
+          registerRemoteTrail(
+            ev.sourceId,
+            'breathing_form',
+            WATER_BREATHING_NAME,
+            ev.formIndex,
+            dur,
+            sinY,
+            cosY,
+            _remoteVfxOrigin
+          );
+          if (dist < 42) soundEngine.playWaterForm(ev.formIndex);
+        }
+        return;
+      }
+
+      if (ev.kind === 'dodge_roll') {
+        const groundY = Math.max(oy, groundHeightAt(ox, oz));
+        const rollSurf = detectGroundSurfaceAt(ox, oz, false);
+        _remoteVfxOrigin.set(ox, groundY, oz);
+        const dur = ev.durationSec ?? 0.44;
+        if (sourceAvatar) {
+          sourceAvatar.rollDuration = dur;
+          sourceAvatar.rollTimer = dur;
+          sourceAvatar.rollDirX = sinY;
+          sourceAvatar.rollDirZ = cosY;
+        }
+        if (ev.style === THUNDER_BREATHING_NAME) {
+          const endX = ox + sinY * 4.2;
+          const endZ = oz + cosY * 4.2;
+          _remoteVfxTarget.set(endX, groundHeightAt(endX, endZ), endZ);
+          thunderVfx.triggerThunderTeleportRoll(_remoteVfxOrigin, _remoteVfxTarget, sinY, cosY, q);
+          groundVfx.spawnThunderRollGroundKickup(
+            ox,
+            groundY,
+            oz,
+            sinY,
+            cosY,
+            'launch',
+            rollSurf,
+            wetness
+          );
+          registerRemoteTrail(
+            ev.sourceId,
+            'dodge_roll',
+            THUNDER_BREATHING_NAME,
+            0,
+            dur,
+            sinY,
+            cosY,
+            _remoteVfxOrigin
+          );
+          if (dist < 28) soundEngine.playThunderTeleportRoll();
+        } else if (ev.style === FLAME_BREATHING_NAME) {
+          flameVfx.triggerFlameDodgeRoll(_remoteVfxOrigin, sinY, cosY, q);
+          spawnRollDustBurst(ox, groundY, oz, sinY, cosY, q === 'baixa' ? 4 : 7, 'launch');
+          registerRemoteTrail(
+            ev.sourceId,
+            'dodge_roll',
+            FLAME_BREATHING_NAME,
+            0,
+            dur,
+            sinY,
+            cosY,
+            _remoteVfxOrigin
+          );
+          if (dist < 28) soundEngine.playFlameDodgeRoll();
+        } else if (ev.style === WATER_BREATHING_NAME) {
+          waterVfx.triggerWaterDodgeRoll(_remoteVfxOrigin, sinY, cosY, q);
+          spawnRollDustBurst(ox, groundY, oz, sinY, cosY, q === 'baixa' ? 4 : 7, 'launch');
+          registerRemoteTrail(
+            ev.sourceId,
+            'dodge_roll',
+            WATER_BREATHING_NAME,
+            0,
+            dur,
+            sinY,
+            cosY,
+            _remoteVfxOrigin
+          );
+          if (dist < 28) soundEngine.playWaterDodgeRoll();
+        } else {
+          spawnRollDustBurst(ox, groundY, oz, sinY, cosY, q === 'baixa' ? 4 : 7, 'launch');
+          registerRemoteTrail(
+            ev.sourceId,
+            'dodge_roll',
+            'basic',
+            0,
+            dur,
+            sinY,
+            cosY,
+            _remoteVfxOrigin
+          );
+          if (dist < 20) soundEngine.playDodgeRoll();
+        }
+        return;
+      }
+
+      if (ev.kind === 'impact_burst' || ev.kind === 'pvp_hit' || ev.kind === 'knockout') {
+        if (ev.style === THUNDER_BREATHING_NAME) {
+          thunderVfx.spawnJumpingThunderArcs(_remoteVfxOrigin, [], q);
+        } else if (ev.style === FLAME_BREATHING_NAME) {
+          flameVfx.spawnFlameImpactBurst(_remoteVfxOrigin, q);
+        } else if (ev.style === WATER_BREATHING_NAME) {
+          waterVfx.spawnWaterImpactBurst(_remoteVfxOrigin, q);
+        } else {
+          groundVfx.spawnHeavyImpactBurst(
+            ox,
+            oy,
+            oz,
+            sinY,
+            cosY,
+            Boolean(ev.heavy) || ev.kind === 'knockout',
+            'katana',
+            (ev.style as BreathingStyleId | null) || null
+          );
+        }
+        if (dist < 30) {
+          soundEngine.playOniHit(Boolean(ev.heavy) || ev.kind === 'knockout');
+        }
+      }
+    };
+
+    const checkPvpAttackHits = (
+      originX: number,
+      originZ: number,
+      fwdX: number,
+      fwdZ: number,
+      reach: number,
+      damage: number,
+      heavy: boolean,
+      style: string | null,
+      formIndex?: number,
+      isAoe360 = false
+    ): boolean => {
+      if (!isOnlineMode || !onlineClient) return false;
+      const nowServer = onlineClient.getEstimatedServerNowMs();
+      if (localKnockoutUntilMs > nowServer) return false;
+      let hitAnyPlayer = false;
+
+      remoteAvatars.forEach((av) => {
+        if (av.knockedOutUntilMs > nowServer || av.actionState === 'knocked_out') return;
+        const dx = av.rig.root.position.x - originX;
+        const dz = av.rig.root.position.z - originZ;
+        const dist = Math.hypot(dx, dz);
+        if (dist > reach) return;
+        const dot = (dx * fwdX + dz * fwdZ) / Math.max(0.001, dist);
+        if (!isAoe360 && dot < (heavy ? -0.25 : -0.05) && dist > 2.0) return;
+
+        // Friendly fire is disabled for Party members!
+        if (isInMyParty(av.id)) return;
+
+        hitAnyPlayer = true;
+        const invDist = 1 / Math.max(0.1, dist);
+        const kbSpeed = heavy || formIndex ? 9.5 : 5.0;
+        onlineClient?.sendPvpAttack({
+          targetId: av.id,
+          damage,
+          knockbackX: dx * invDist * kbSpeed,
+          knockbackZ: dz * invDist * kbSpeed,
+          heavy,
+          style,
+          formIndex,
+        });
+      });
+      return hitAnyPlayer;
+    };
+
+    const resolveRemotePlayerCollisions = () => {
+      if (!isOnlineMode || remoteAvatars.size === 0) return;
+      const nowServer = onlineClient ? onlineClient.getEstimatedServerNowMs() : Date.now();
+      if (localKnockoutUntilMs > nowServer || isPlayerDead) return;
+      const minSep = 0.92;
+      const minSepSq = minSep * minSep;
+      const px = slayer.root.position.x;
+      const py = slayer.root.position.y;
+      const pz = slayer.root.position.z;
+
+      remoteAvatars.forEach((av) => {
+        if (
+          !av.rig.root.visible ||
+          av.knockedOutUntilMs > nowServer ||
+          av.actionState === 'knocked_out' ||
+          av.actionState === 'dead'
+        ) {
+          return;
+        }
+        if (Math.abs(av.rig.root.position.y - py) > 1.75) return;
+        const dx = slayer.root.position.x - av.rig.root.position.x;
+        const dz = slayer.root.position.z - av.rig.root.position.z;
+        const distSq = dx * dx + dz * dz;
+        if (distSq < minSepSq) {
+          let nx = 1;
+          let nz = 0;
+          let pen = 0.25;
+          if (distSq > 1e-6) {
+            const dist = Math.sqrt(distSq);
+            nx = dx / dist;
+            nz = dz / dist;
+            pen = (minSep - dist) * 0.52;
+          }
+          slayer.root.position.x += nx * pen;
+          slayer.root.position.z += nz * pen;
+          // Cancel inward momentum component so colliding players feel solid without vibrating
+          const inwardDot = momentumVelX * nx + momentumVelZ * nz;
+          if (inwardDot < 0) {
+            momentumVelX -= nx * inwardDot * 0.85;
+            momentumVelZ -= nz * inwardDot * 0.85;
+          }
+        }
+      });
+
+      if (slayer.root.position.x !== px || slayer.root.position.z !== pz) {
+        resolveWorldCollisions(slayer.root.position, 0.42, true);
+      }
     };
 
     const rebuildOnlinePlayersHud = () => {
       if (!isOnlineMode || isDisposed) return;
       const selfProfile = buildLocalOnlineProfileRef.current();
+      const myPartyId = getMyPartyId();
+      const nowServer = onlineClient ? onlineClient.getEstimatedServerNowMs() : Date.now();
+      const selfSafe = isInsideSafeVillageZone(slayer.root.position.x, slayer.root.position.z);
+      if (selfSafe !== lastSafeZoneUi) {
+        lastSafeZoneUi = selfSafe;
+        setOnlineInSafeZone(selfSafe);
+      }
+
       const entries: OnlinePlayerHudEntry[] = [
         {
           id: onlineClient?.selfId || 'self',
@@ -11437,6 +12683,9 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
           slayerRankLabel: selfProfile.slayerRankLabel,
           distanceMeters: 0,
           isSelf: true,
+          partyId: myPartyId,
+          inSafeZone: selfSafe,
+          isKnockedOut: localKnockoutUntilMs > nowServer,
         },
       ];
       remoteAvatars.forEach((av) => {
@@ -11451,11 +12700,17 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
           slayerRankLabel: av.profile.slayerRankLabel,
           distanceMeters: dist,
           isSelf: false,
+          partyId: av.partyId,
+          inSafeZone: av.inSafeZone,
+          isKnockedOut: av.knockedOutUntilMs > nowServer || av.actionState === 'knocked_out',
         });
       });
       entries.sort((a, b) => {
         if (a.isSelf) return -1;
         if (b.isSelf) return 1;
+        const aParty = myPartyId && a.partyId === myPartyId ? 0 : 1;
+        const bParty = myPartyId && b.partyId === myPartyId ? 0 : 1;
+        if (aParty !== bParty) return aParty - bParty;
         return a.distanceMeters - b.distanceMeters;
       });
       setOnlinePlayersHud(entries);
@@ -11480,6 +12735,8 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
         isKatanaSheathed: slayer.isKatanaSheathed,
         actionState: 'idle',
         comboStep: 0,
+        hp: hpRef.current,
+        maxHp: maxHpRef.current,
       };
 
       onlineClient = new OnlineMultiplayerClient(initialProfile, initialOnlineState, {
@@ -11488,12 +12745,26 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
           setOnlineStatus(st);
           setOnlineStatusDetail(detail ?? null);
         },
+        onConnectionResumed: () => {
+          adaptiveInterpClock.reset();
+        },
         onInit: (payload) => {
           if (isDisposed) return;
+          setOnlineSelfId(payload.selfId);
           setOnlineServerName(payload.serverName);
           setOnlineServerVersion(payload.latestVersion);
           setOnlineMaxPlayers(payload.maxPlayers);
           setOnlineChatMessages(payload.recentChat.slice(-60));
+          setOnlinePendingInvite(null);
+          localKnockoutUntilMs = 0;
+          lastKnockoutUiTenths = 0;
+          setOnlineKnockoutSec(0);
+          activeRemoteTrails.length = 0;
+          adaptiveInterpClock.reset();
+          onlineWorldClockBaseMs = payload.worldClockBaseMs;
+          onlineServerWeather = payload.weather;
+          onlinePartiesList = payload.parties;
+          setOnlineParties(payload.parties);
 
           const activeIds = new Set(payload.players.map((p) => p.id));
           remoteAvatars.forEach((av, id) => {
@@ -11504,14 +12775,182 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
           });
           payload.players.forEach((p) => {
             if (p.id !== payload.selfId) {
-              spawnOrUpdateRemoteAvatar(p);
+              spawnOrUpdateRemoteAvatar(p, payload.serverTimeMs);
+              const av = remoteAvatars.get(p.id);
+              if (av) {
+                av.interpBuffer.reset(
+                  p.x,
+                  p.isGrounded ? Math.max(p.y, groundHeightAt(p.x, p.z)) : p.y,
+                  p.z,
+                  p.yaw,
+                  payload.serverTimeMs,
+                  p.isGrounded
+                );
+              }
             }
           });
+
+          payload.ruins.forEach((r) => applyOnlineRuinSnapshot(r));
+
+          // Idempotent tree state reconciliation on connect/reconnect
+          const choppedTreeIds = new Set<string>();
+          payload.choppedTrees.forEach((ct) => {
+            choppedTreeIds.add(ct.treeId);
+            applyOnlineTreeUpdate(ct.treeId, true, ct.fallDirYaw, ct.respawnAtMs, true);
+          });
+          harvestableTreeById.forEach((tree, tid) => {
+            if (tree.isFallen && !choppedTreeIds.has(tid)) {
+              applyOnlineTreeUpdate(tid, false, tree.baseRotY, 0, true);
+            }
+          });
+
+          reconcileInitialSharedOnis(payload.onis, payload.serverTimeMs);
           rebuildOnlinePlayersHud();
+        },
+        onWorldTick: (tick) => {
+          if (isDisposed) return;
+          onlineServerWeather = tick.weather;
+          adaptiveInterpClock.recordTickArrival(tick.serverTimeMs, Date.now());
+
+          for (let i = 0; i < tick.players.length; i++) {
+            const pd = tick.players[i];
+            const av = remoteAvatars.get(pd.id);
+            if (!av) continue;
+            const prevAction = av.actionState;
+            const prevComboStep = av.comboStep;
+            const pdVy = pd.vy ?? 0;
+            const pdCombo = pd.cs ?? 0;
+            const pdKo = pd.ko ?? 0;
+            const pdPartyId = pd.pid ?? null;
+            const pdGrounded = (pd.f & PLAYER_FLAG_GROUNDED) !== 0;
+            const pdSprinting = (pd.f & PLAYER_FLAG_SPRINTING) !== 0;
+            const pdBreathing = (pd.f & PLAYER_FLAG_BREATHING) !== 0;
+            const pdGuarding = (pd.f & PLAYER_FLAG_GUARDING) !== 0;
+            const pdSheathed = (pd.f & PLAYER_FLAG_SHEATHED) !== 0;
+            const pdSafeZone = (pd.f & PLAYER_FLAG_SAFE_ZONE) !== 0;
+
+            av.targetX = pd.x;
+            av.targetY = pd.y;
+            av.targetZ = pd.z;
+            av.targetYaw = pd.yaw;
+            av.vx = pd.vx;
+            av.vy = pdVy;
+            av.vz = pd.vz;
+            av.forwardSpeed = pd.fs;
+            av.isGrounded = pdGrounded;
+            av.isSprinting = pdSprinting;
+            av.isGuarding = pdGuarding;
+            av.comboStep = pdCombo;
+            av.hp = pd.hp;
+            av.maxHp = pd.mhp;
+            av.inSafeZone = pdSafeZone;
+            av.knockedOutUntilMs = pdKo;
+            av.partyId = pdPartyId;
+            av.skillStyle = pd.sks ?? null;
+            av.skillForm = pd.skf ?? 0;
+            av.skillProg = (pd.skp ?? 0) / 100;
+
+            av.interpBuffer.push(
+              tick.serverTimeMs,
+              pd.x,
+              pd.y,
+              pd.z,
+              pd.yaw,
+              pd.vx,
+              pdVy,
+              pd.vz,
+              pd.fs,
+              pdGrounded
+            );
+
+            if (av.isBreathing !== pdBreathing) {
+              av.isBreathing = pdBreathing;
+              av.rig.setBreathingState(pdBreathing);
+            }
+            if (av.isKatanaSheathed !== pdSheathed) {
+              av.isKatanaSheathed = pdSheathed;
+              av.rig.setKatanaSheathed(pdSheathed);
+            }
+            if (
+              (pd.act === 'attack' ||
+                pd.act === 'heavy_attack' ||
+                pd.act === 'running_attack' ||
+                pd.act === 'jump_attack' ||
+                pd.act === 'guard_counter' ||
+                pd.act === 'guard_break' ||
+                pd.act === 'hit_stagger' ||
+                pd.act === 'parry' ||
+                pd.act === 'riposte' ||
+                pd.act === 'execute_finisher') &&
+              (prevAction !== pd.act || prevComboStep !== pdCombo || av.swingTimer <= 0.05)
+            ) {
+              av.swingDuration =
+                pd.act === 'guard_break'
+                  ? 1.05
+                  : pd.act === 'execute_finisher'
+                  ? 0.92
+                  : pd.act === 'riposte'
+                  ? 0.78
+                  : pd.act === 'heavy_attack'
+                  ? 0.72
+                  : pd.act === 'guard_counter'
+                  ? 0.62
+                  : pd.act === 'jump_attack'
+                  ? 0.58
+                  : pd.act === 'running_attack'
+                  ? 0.56
+                  : pd.act === 'hit_stagger'
+                  ? 0.45
+                  : pd.act === 'parry'
+                  ? 0.42
+                  : 0.46;
+              av.swingTimer = av.swingDuration;
+            }
+            if (pd.act === 'roll' && prevAction !== 'roll') {
+              av.rollDuration = 0.48;
+              av.rollTimer = 0.48;
+              const vMag = Math.hypot(pd.vx, pd.vz);
+              if (vMag > 0.4) {
+                av.rollDirX = pd.vx / vMag;
+                av.rollDirZ = pd.vz / vMag;
+              } else {
+                av.rollDirX = Math.sin(pd.yaw);
+                av.rollDirZ = Math.cos(pd.yaw);
+              }
+            }
+            av.actionState = pd.act;
+          }
+
+          if (tick.oniSpawns && tick.oniSpawns.length > 0) {
+            for (let i = 0; i < tick.oniSpawns.length; i++) {
+              upsertSharedOniSpawn(tick.oniSpawns[i], tick.serverTimeMs);
+            }
+          }
+          if (tick.onis.length > 0) {
+            applySharedOniDeltas(tick.onis, tick.serverTimeMs);
+          }
+          if (tick.oniRemoved && tick.oniRemoved.length > 0) {
+            for (let i = 0; i < tick.oniRemoved.length; i++) {
+              removeOnlineOniById(tick.oniRemoved[i], true);
+            }
+          }
         },
         onPlayerJoined: (player, count) => {
           if (isDisposed) return;
           spawnOrUpdateRemoteAvatar(player);
+          const joinDist = Math.hypot(
+            player.x - slayer.root.position.x,
+            player.z - slayer.root.position.z
+          );
+          if (joinDist < 85 && getAdaptiveParticleQuality(joinDist)) {
+            groundVfx.spawnEntitySpawnVfx(
+              player.x,
+              groundHeightAt(player.x, player.z),
+              player.z,
+              'player',
+              getRemoteBreathingAccentHex(player.profile.learnedBreathingStyle)
+            );
+          }
           setOnlineCount(count);
           rebuildOnlinePlayersHud();
         },
@@ -11525,63 +12964,240 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
           setOnlineCount(count);
           rebuildOnlinePlayersHud();
         },
-        onPlayerState: (playerId, nextState) => {
-          if (isDisposed) return;
-          const av = remoteAvatars.get(playerId);
-          if (!av) return;
-          const prevAction = av.actionState;
-          av.targetX = nextState.x;
-          av.targetY = nextState.y;
-          av.targetZ = nextState.z;
-          av.targetYaw = nextState.yaw;
-          av.vx = nextState.vx;
-          av.vy = nextState.vy;
-          av.vz = nextState.vz;
-          av.forwardSpeed = nextState.forwardSpeed;
-          av.isGrounded = nextState.isGrounded;
-          av.isSprinting = nextState.isSprinting;
-          av.isGuarding = nextState.isGuarding;
-          av.comboStep = nextState.comboStep;
-          if (av.isBreathing !== nextState.isBreathing) {
-            av.isBreathing = nextState.isBreathing;
-            av.rig.setBreathingState(nextState.isBreathing);
-          }
-          if (av.isKatanaSheathed !== nextState.isKatanaSheathed) {
-            av.isKatanaSheathed = nextState.isKatanaSheathed;
-            av.rig.setKatanaSheathed(nextState.isKatanaSheathed);
-          }
-          if (
-            (nextState.actionState === 'attack' || nextState.actionState === 'heavy_attack') &&
-            (prevAction !== nextState.actionState || av.swingTimer <= 0.05)
-          ) {
-            av.swingDuration = nextState.actionState === 'heavy_attack' ? 0.72 : 0.46;
-            av.swingTimer = av.swingDuration;
-          }
-          if (nextState.actionState === 'roll' && prevAction !== 'roll') {
-            av.rollTimer = 0.48;
-          }
-          av.actionState = nextState.actionState;
-        },
         onPlayerProfile: (playerId, nextProfile) => {
           if (isDisposed) return;
           const av = remoteAvatars.get(playerId);
           if (!av) return;
+          const prevProfile = av.profile;
           av.profile = nextProfile;
-          av.rig.updateAppearance(nextProfile.appearance, maxAniso);
-          const customSpec =
-            nextProfile.equippedWeapon === 'katana_nichirin_slayer' &&
-            nextProfile.nichirinBladeColorHex
-              ? buildNichirinCustomSpec(nextProfile.nichirinBladeColorHex)
-              : undefined;
-          av.rig.setEquippedWeapon(nextProfile.equippedWeapon, customSpec);
-          av.rig.setLanternEquipped(nextProfile.equippedLantern);
-          updateOverheadIdentitySprite(av.nameplate.texture, {
-            name: nextProfile.name,
-            powerLevel: nextProfile.geralPower,
-            kind: 'slayer',
-            classification: nextProfile.slayerRankLabel,
+
+          if (JSON.stringify(prevProfile.appearance) !== JSON.stringify(nextProfile.appearance)) {
+            av.rig.updateAppearance(nextProfile.appearance, maxAniso);
+          }
+          if (
+            prevProfile.equippedWeapon !== nextProfile.equippedWeapon ||
+            prevProfile.nichirinBladeColorHex !== nextProfile.nichirinBladeColorHex
+          ) {
+            const customSpec =
+              nextProfile.equippedWeapon === 'katana_nichirin_slayer' &&
+              nextProfile.nichirinBladeColorHex
+                ? buildNichirinCustomSpec(nextProfile.nichirinBladeColorHex)
+                : undefined;
+            av.rig.setEquippedWeapon(nextProfile.equippedWeapon, customSpec);
+          }
+          if (prevProfile.equippedLantern !== nextProfile.equippedLantern) {
+            av.rig.setLanternEquipped(nextProfile.equippedLantern);
+          }
+          if (
+            prevProfile.name !== nextProfile.name ||
+            prevProfile.geralPower !== nextProfile.geralPower ||
+            prevProfile.slayerRankLabel !== nextProfile.slayerRankLabel
+          ) {
+            refreshRemoteAvatarNameplate(av);
+          }
+          rebuildOnlinePlayersHud();
+        },
+        onVfxEvent: (event) => {
+          replayRemoteVfxEvent(event);
+        },
+        onPvpDamaged: (payload) => {
+          if (isDisposed) return;
+          const selfId = onlineClient?.selfId;
+          const wasGuarded = Boolean(payload.guarded);
+          if (payload.targetId === selfId) {
+            hpRef.current = Math.max(0, Math.min(maxHpRef.current, payload.targetHp));
+            ghostHpDelay = 0.35;
+            momentumVelX += payload.knockbackX * (wasGuarded ? 0.55 : 1);
+            momentumVelZ += payload.knockbackZ * (wasGuarded ? 0.55 : 1);
+            if (wasGuarded && !payload.knockedOut) {
+              guardRecoilTimer = 0.28;
+              guardCounterWindowTimer = 0.65;
+              cameraTrauma = Math.min(1, cameraTrauma + 0.16);
+              soundEngine.playGuardImpact(false);
+              onlineClient?.sendVfx({
+                kind: 'guard_block',
+                x: slayer.root.position.x,
+                y: slayer.root.position.y,
+                z: slayer.root.position.z,
+                yaw: slayer.root.rotation.y,
+                heavy: false,
+              });
+              setCombatBanner(
+                `🛡️ Defesa em PvP! Você bloqueou ${payload.attackerName} (-${payload.damage} HP).`
+              );
+            } else {
+              cameraTrauma = Math.min(1, cameraTrauma + (payload.heavy ? 0.55 : 0.28));
+              soundEngine.playOniHit(payload.heavy || payload.knockedOut);
+              if (payload.knockedOut) {
+                localKnockoutUntilMs = payload.knockoutUntilMs;
+                combatAction = 'dead';
+                combatActionTimer = 6.0;
+                setCombatBanner(
+                  `⚔️ Você foi nocauteado em PvP por ${payload.attackerName}! Levantará no local em 6s.`
+                );
+              } else {
+                setCombatBanner(
+                  `⚔️ ${payload.attackerName} acertou você (-${payload.damage} HP em PvP)!`
+                );
+              }
+            }
+          } else {
+            const targetAv = remoteAvatars.get(payload.targetId);
+            if (targetAv) {
+              targetAv.hp = payload.targetHp;
+              targetAv.maxHp = payload.targetMaxHp;
+              if (wasGuarded && !payload.knockedOut) {
+                targetAv.guardRecoilTimer = 0.28;
+              }
+              if (payload.knockedOut) {
+                targetAv.knockedOutUntilMs = payload.knockoutUntilMs;
+                targetAv.actionState = 'knocked_out';
+              }
+            }
+            if (payload.attackerId === selfId) {
+              pendingStatsRef.current.damageDealt += payload.damage;
+              if (wasGuarded && !payload.knockedOut) {
+                soundEngine.playGuardImpact(false);
+                hitstopTimer = Math.max(hitstopTimer, 0.04);
+                setCombatBanner(
+                  `🛡️ ${targetAv?.profile.name || 'Rival'} defendeu o ataque (-${payload.damage} HP).`
+                );
+              } else {
+                soundEngine.playOniHit(payload.heavy || payload.knockedOut);
+                hitstopTimer = Math.max(hitstopTimer, payload.heavy ? 0.065 : 0.03);
+                if (payload.knockedOut) {
+                  setCombatBanner(
+                    `⚔️ Vitória em duelo! Você nocauteou ${targetAv?.profile.name || 'rival'}!`
+                  );
+                }
+              }
+            }
+          }
+        },
+        onPvpRecovered: (payload) => {
+          if (isDisposed) return;
+          if (payload.playerId === onlineClient?.selfId) {
+            localKnockoutUntilMs = 0;
+            lastKnockoutUiTenths = 0;
+            setOnlineKnockoutSec(0);
+            hpRef.current = maxHpRef.current;
+            ghostHp = maxHpRef.current;
+            combatAction = 'idle';
+            combatActionTimer = 0;
+            soundEngine.playLevelUp();
+            setCombatBanner('✨ Você se levantou do nocaute PvP com vida restaurada!');
+          } else {
+            const av = remoteAvatars.get(payload.playerId);
+            if (av) {
+              av.knockedOutUntilMs = 0;
+              av.hp = payload.hp;
+              av.actionState = 'idle';
+            }
+          }
+        },
+        onPvpBlocked: (_reason, message) => {
+          if (isDisposed) return;
+          setCombatBanner(`🛡️ ${message}`);
+        },
+        onOniReward: (reward) => {
+          if (isDisposed) return;
+          const playerPower = computeOverallPowerSummary(
+            stateRef.current.attributes,
+            learnedBreathingRef.current
+          ).geralPower;
+          const powerDiff = Math.max(0, Math.round(reward.powerLevel - playerPower));
+          const powerBonus = powerDiff > 0 ? Math.round(powerDiff * 2.5) : 0;
+          const totalExp = reward.expReward + powerBonus;
+          stateRef.current.onGainExpAll(
+            totalExp,
+            reward.partyShared
+              ? `${reward.oniName} (Party Co-op!)`
+              : `${reward.oniName} Eliminado!`
+          );
+          pendingStatsRef.current.onisDefeated += 1;
+
+          const droppedHorn = Math.random() < ONI_HORN_DROP_CHANCE;
+          if (droppedHorn) {
+            stateRef.current.onLootItem(ONI_HORN_ITEM_ID, 1);
+          }
+
+          // Advance master trials & Nishijin quest cleanly
+          const curTP = thunderProgressRef.current;
+          if (curTP.paidAdmission && curTP.currentStage === 2 && curTP.onisEliminated < THUNDER_TRIAL_TARGETS.onisEliminated) {
+            const nextOnis = Math.min(THUNDER_TRIAL_TARGETS.onisEliminated, curTP.onisEliminated + 1);
+            thunderProgressRef.current = { ...curTP, onisEliminated: nextOnis };
+            stateRef.current.onUpdateThunderProgress?.((prev) => ({
+              ...prev,
+              onisEliminated: Math.min(THUNDER_TRIAL_TARGETS.onisEliminated, prev.onisEliminated + 1),
+            }));
+          }
+          const curFPOni = flameProgressRef.current;
+          if (curFPOni.paidAdmission && curFPOni.currentStage === 3 && curFPOni.onisEliminated < FLAME_TRIAL_TARGETS.onisEliminated) {
+            const nextFlameOnis = Math.min(FLAME_TRIAL_TARGETS.onisEliminated, curFPOni.onisEliminated + 1);
+            flameProgressRef.current = { ...curFPOni, onisEliminated: nextFlameOnis };
+            stateRef.current.onUpdateFlameProgress?.((prev) => ({
+              ...prev,
+              onisEliminated: Math.min(FLAME_TRIAL_TARGETS.onisEliminated, prev.onisEliminated + 1),
+            }));
+          }
+          const curWPOni = waterProgressRef.current;
+          if (curWPOni.paidAdmission && curWPOni.currentStage === 3 && curWPOni.onisEliminated < WATER_TRIAL_TARGETS.onisEliminated) {
+            const nextWaterOnis = Math.min(WATER_TRIAL_TARGETS.onisEliminated, curWPOni.onisEliminated + 1);
+            waterProgressRef.current = { ...curWPOni, onisEliminated: nextWaterOnis };
+            stateRef.current.onUpdateWaterProgress?.((prev) => ({
+              ...prev,
+              onisEliminated: Math.min(WATER_TRIAL_TARGETS.onisEliminated, prev.onisEliminated + 1),
+            }));
+          }
+          advanceQuestIfMatching('nishijin_oni_hunt', 1);
+          if (reward.isRuinBoss && reward.ruinId) {
+            stateRef.current.onNotifyRuinCompleted?.(reward.ruinId);
+          }
+          soundEngine.playLevelUp();
+          const coopTag = reward.partyShared
+            ? ` · Party Co-op (${reward.participantCount} no combate)`
+            : reward.participantCount > 1
+            ? ` · Co-op (${reward.participantCount} caçadores)`
+            : '';
+          const hornTag = droppedHorn ? ' · 🦴 +1 Chifre' : '';
+          setCombatBanner(
+            `⚔️ ${reward.oniName} derrotado (+${totalExp.toLocaleString('pt-BR')} XP${coopTag}${hornTag})!`
+          );
+        },
+        onRuinUpdate: (ruin) => {
+          applyOnlineRuinSnapshot(ruin);
+        },
+        onTreeUpdate: (tu) => {
+          applyOnlineTreeUpdate(tu.treeId, tu.chopped, tu.fallDirYaw, tu.respawnAtMs);
+        },
+        onPartySync: (nextParties) => {
+          if (isDisposed) return;
+          onlinePartiesList = nextParties;
+          setOnlineParties(nextParties);
+          const partyByMember = new Map<string, string>();
+          for (let i = 0; i < nextParties.length; i++) {
+            const p = nextParties[i];
+            for (let j = 0; j < p.memberIds.length; j++) {
+              partyByMember.set(p.memberIds[j], p.id);
+            }
+          }
+          remoteAvatars.forEach((av) => {
+            av.partyId = partyByMember.get(av.id) ?? null;
+            const shouldTag = isInMyParty(av.id);
+            if (av.shownPartyTag !== shouldTag) {
+              refreshRemoteAvatarNameplate(av);
+            }
           });
           rebuildOnlinePlayersHud();
+        },
+        onPartyInvite: (invite) => {
+          if (isDisposed) return;
+          setOnlinePendingInvite(invite);
+          soundEngine.playLevelUp();
+        },
+        onPartyNotice: (message) => {
+          if (isDisposed) return;
+          setCombatBanner(`🛡️ ${message}`);
         },
         onChatMessage: (message) => {
           if (isDisposed) return;
@@ -11624,6 +13240,11 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
     let playerSpawnVfxDone = false;
     let hitAppliedThisSwing = false;
     let activeHitStartProg = 0.34;
+    let slashVfxTriggeredThisSwing = false;
+    let activeSlashVfxStartProg = 0.2;
+    let swingLungeAppliedThisSwing = false;
+    let activeSwingLungeImpulse = 0;
+    let activeSwingIsHeavy = false;
     let heavySwingSoundPlayed = false;
     let currentSwingIsDummy = false;
     let comboStep = 0;
@@ -11901,13 +13522,10 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
     scene.add(oniAshMesh);
     scene.add(oniEmberMesh);
 
-    const spawnOniDeathParticles = (oni: OniEntity) => {
+    const spawnOniDeathParticlesAt = (ox: number, oy: number, oz: number, scale = 1) => {
       const pq = stateRef.current.settings.particleQuality || 'alta';
       if (pq === 'desligada') return;
-      const ox = oni.group.position.x;
-      const oy = oni.group.position.y;
-      const oz = oni.group.position.z;
-      const s = oni.baseScale || 1;
+      const s = scale || 1;
       const ashCount = pq === 'baixa' ? 24 : 68;
       const emberCount = pq === 'baixa' ? 16 : 42;
 
@@ -11984,6 +13602,15 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
       hasActiveOniDeathParticles = true;
       oniAshMesh.visible = true;
       oniEmberMesh.visible = true;
+    };
+
+    const spawnOniDeathParticles = (oni: OniEntity) => {
+      spawnOniDeathParticlesAt(
+        oni.group.position.x,
+        oni.group.position.y,
+        oni.group.position.z,
+        oni.baseScale || 1
+      );
     };
 
     const oniSunSmokePalette = [0x050507, 0x0a0a0d, 0x141418, 0x1c1917];
@@ -13196,6 +14823,9 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
           ? prev
           : { ...prev, openedChestIds: [...prev.openedChestIds, nearestSpot.id] }
       );
+      if (isOnlineMode && onlineClient) {
+        onlineClient.sendRuinChestOpen(nearestRuinId, nearestSpot.id);
+      }
       stateRef.current.onLootRuinEquipment?.(
         reward.items,
         reward.coins,
@@ -13291,6 +14921,9 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
 
       soundEngine.playOniHit(true);
       soundEngine.playRiposteImpact();
+      if (isOnlineMode && oni.isOnlineShared) {
+        playedDeathVfxIds.add(oni.id);
+      }
       spawnOniDeathParticles(oni);
       spawnOniFeastParticles(
         oni.group.position.x,
@@ -13311,6 +14944,10 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
       );
 
       if (executorKind === 'player') {
+        if (isOnlineMode && oni.isOnlineShared && onlineClient) {
+          onlineClient.sendOniExecute(oni.id);
+          return;
+        }
         const playerPower = computeOverallPowerSummary(
           stateRef.current.attributes,
           learnedBreathingRef.current
@@ -13420,7 +15057,12 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
     };
 
     const executeToggleLockOn = () => {
-      if (wakeUpCutsceneRef.current.active || isPlayerDead) return;
+      if (
+        wakeUpCutsceneRef.current.active ||
+        isPlayerDead ||
+        (isOnlineMode &&
+          localKnockoutUntilMs > (onlineClient ? onlineClient.getEstimatedServerNowMs() : Date.now()))
+      ) return;
       if (lockedOni) {
         lockedOni = null;
         setIsLockedOnUI(false);
@@ -13459,7 +15101,12 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
     };
 
     const executeToggleShiftLock = () => {
-      if (wakeUpCutsceneRef.current.active || isPlayerDead) return;
+      if (
+        wakeUpCutsceneRef.current.active ||
+        isPlayerDead ||
+        (isOnlineMode &&
+          localKnockoutUntilMs > (onlineClient ? onlineClient.getEstimatedServerNowMs() : Date.now()))
+      ) return;
       isShiftLock = !isShiftLock;
       setIsShiftLockUI(isShiftLock);
       soundEngine.playKatanaDraw(false);
@@ -13581,6 +15228,9 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
 
               advanceQuestIfMatching('woodcutter_timber', 1);
             }
+            if (isOnlineMode && onlineClient) {
+              onlineClient.sendTreeChop(tree.id, tree.fallDirYaw, tree.hp <= 0);
+            }
             return;
           }
         }
@@ -13628,6 +15278,7 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
 
       // 2. Check Oni Hit
       let hitOni = false;
+      let sentImpactVfxCount = 0;
       const maxReach = isUnarmed
         ? strikeMode === 'guard_counter'
           ? 3.4
@@ -13653,13 +15304,16 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
           const dot = (dx * forwardX + dz * forwardZ) / Math.max(0.001, dist);
           if (dot > (isHeavyLike ? -0.38 : -0.2) || dist < (isHeavyLike ? 2.35 : 1.95)) {
             hitOni = true;
-            // Demon Slayer Thunder Breathing basic hit: jumping lightning arcs ("trovões saltantes")!
+            const contactInvDist = 1 / Math.max(0.1, dist);
+            const contactDirX = dx * contactInvDist;
+            const contactDirZ = dz * contactInvDist;
+            const oniVisualScale = oni.baseScale || 1;
+            const contactX = oni.group.position.x - contactDirX * (0.42 * oniVisualScale);
+            const contactY = oni.group.position.y + 1.18 * oniVisualScale;
+            const contactZ = oni.group.position.z - contactDirZ * (0.42 * oniVisualScale);
+            // Demon Slayer Thunder Breathing basic hit: jumping lightning arcs ("trovões saltantes") + impact starburst!
             if (learnedBreathingRef.current === THUNDER_BREATHING_NAME && !isUnarmed && !isAxe) {
-              _thunderHitPos.set(
-                oni.group.position.x,
-                oni.group.position.y + 1.15,
-                oni.group.position.z
-              );
+              _thunderHitPos.set(contactX, contactY, contactZ);
               const chainTargets: THREE.Vector3[] = [];
               for (let ci = 0; ci < activeOnis.length && chainTargets.length < 3; ci++) {
                 const other = activeOnis[ci];
@@ -13679,22 +15333,14 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
               );
               soundEngine.playElectricArcHit();
             } else if (learnedBreathingRef.current === FLAME_BREATHING_NAME && !isUnarmed && !isAxe) {
-              _flameHitPos.set(
-                oni.group.position.x,
-                oni.group.position.y + 1.15,
-                oni.group.position.z
-              );
+              _flameHitPos.set(contactX, contactY, contactZ);
               flameVfx.spawnFlameImpactBurst(
                 _flameHitPos,
                 stateRef.current.settings.particleQuality || 'alta'
               );
               soundEngine.playFlameHit();
             } else if (learnedBreathingRef.current === WATER_BREATHING_NAME && !isUnarmed && !isAxe) {
-              _waterHitPos.set(
-                oni.group.position.x,
-                oni.group.position.y + 1.15,
-                oni.group.position.z
-              );
+              _waterHitPos.set(contactX, contactY, contactZ);
               waterVfx.spawnWaterImpactBurst(
                 _waterHitPos,
                 stateRef.current.settings.particleQuality || 'alta'
@@ -13707,7 +15353,9 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
             }
             const bonusBrokenMult = isCritStateOni ? 1.5 : 1.0;
             const dealtDmg = Math.round(totalAttackDamage * bonusBrokenMult);
-            oni.hp -= dealtDmg;
+            if (!isOnlineMode || !oni.isOnlineShared) {
+              oni.hp -= dealtDmg;
+            }
             oni.hitFlashTimer = isHeavyLike ? 0.34 : 0.22;
 
             // Posture Damage (Heavy strikes shred enemy stance!)
@@ -13726,7 +15374,7 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
                 ? 12
                 : 15;
             oni.postureDecayTimer = 3.6;
-            if (oni.combatState !== 'posture_broken') {
+            if ((!isOnlineMode || !oni.isOnlineShared) && oni.combatState !== 'posture_broken') {
               oni.posture = Math.min(oni.maxPosture, oni.posture + postureGain);
             }
 
@@ -13783,18 +15431,48 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
               learnedBreathingRef.current
             );
 
+            if (isOnlineMode && onlineClient) {
+              if (oni.isOnlineShared) {
+                onlineClient.sendOniHit({
+                  oniId: oni.id,
+                  damage: dealtDmg,
+                  postureDamage: postureGain,
+                  heavy: isHeavyLike,
+                  knockbackX: dirNormX * pushScale,
+                  knockbackZ: dirNormZ * pushScale,
+                });
+              }
+              if (sentImpactVfxCount < 2) {
+                sentImpactVfxCount += 1;
+                onlineClient.sendVfx({
+                  kind: 'impact_burst',
+                  x: oni.group.position.x,
+                  y: oni.group.position.y + 1.15,
+                  z: oni.group.position.z,
+                  yaw: slayer.root.rotation.y,
+                  style: !isUnarmed && !isAxe ? learnedBreathingRef.current : null,
+                  heavy: isHeavyLike,
+                });
+              }
+            }
+
             pendingStatsRef.current.damageDealt += dealtDmg;
+            const hasBreathingImpact = !isUnarmed && !isAxe && !!learnedBreathingRef.current;
             hitstopTimer = Math.max(
               hitstopTimer,
               strikeMode === 'guard_counter'
-                ? 0.105
-                : strikeMode === 'heavy'
                 ? 0.095
+                : strikeMode === 'heavy'
+                ? 0.084
                 : strikeMode === 'jump_attack'
-                ? 0.082
+                ? 0.068
                 : strikeMode === 'running_attack'
-                ? 0.048
-                : 0.04
+                ? 0.044
+                : comboStep === 4
+                ? 0.056
+                : hasBreathingImpact
+                ? 0.036
+                : 0.028
             );
             cameraTrauma = Math.min(
               1,
@@ -13807,67 +15485,91 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
                   ? 0.44
                   : strikeMode === 'running_attack'
                   ? 0.22
-                  : 0.16)
+                  : comboStep === 4
+                  ? 0.24
+                  : hasBreathingImpact
+                  ? 0.16
+                  : 0.13)
             );
 
-            if (oni.hp <= 0) {
-              if (isHeavyLike) soundEngine.playHeavyImpact(true);
-              handleOniReachedZeroHp(oni, true);
-            } else {
-              if (isHeavyLike) soundEngine.playHeavyImpact(false);
-              if (oni.posture >= oni.maxPosture && oni.combatState !== 'posture_broken') {
-                oni.combatState = 'posture_broken';
-                oni.heavyStagger = false;
-                oni.stateDuration = 3.6;
-                oni.stateTimer = 3.6;
-                oni.comboRemaining = 0;
-                soundEngine.playPostureBreak();
-                hitstopTimer = Math.max(hitstopTimer, 0.095);
-                cameraTrauma = Math.min(1, cameraTrauma + 0.48);
-                setCombatBanner(
-                  `⚡ POSTURA QUEBRADA em ${oni.name}! Aproxime-se e aperte [J] para Golpe Crítico!`
-                );
+            if (!isOnlineMode || !oni.isOnlineShared) {
+              if (oni.hp <= 0) {
+                if (isHeavyLike) soundEngine.playHeavyImpact(true);
+                handleOniReachedZeroHp(oni, true);
               } else {
-                soundEngine.playOniHit(false);
-                const isLowerMoon =
-                  oni.tier === 'Lua Inferior' || oni.tier === 'Lua Superior';
-                const guaranteesStagger =
-                  strikeMode === 'guard_counter' ||
-                  strikeMode === 'heavy' ||
-                  strikeMode === 'jump_attack';
-                const canStaggerOni = isLowerMoon
-                  ? true
-                  : guaranteesStagger ||
-                    comboStep === 4 ||
-                    strikeMode === 'running_attack' ||
-                    oni.combatState === 'recover' ||
-                    oni.combatState === 'windup';
-                if (oni.combatState !== 'posture_broken' && canStaggerOni) {
-                  oni.combatState = 'stagger';
-                  oni.isParriedStagger = false;
-                  oni.heavyStagger = isHeavyLike;
+                if (isHeavyLike) soundEngine.playHeavyImpact(false);
+                if (oni.posture >= oni.maxPosture && oni.combatState !== 'posture_broken') {
+                  oni.combatState = 'posture_broken';
+                  oni.heavyStagger = false;
+                  oni.stateDuration = 3.6;
+                  oni.stateTimer = 3.6;
                   oni.comboRemaining = 0;
-                  oni.stateTimer = isLowerMoon
-                    ? strikeMode === 'guard_counter'
-                      ? 0.62
+                  soundEngine.playPostureBreak();
+                  hitstopTimer = Math.max(hitstopTimer, 0.095);
+                  cameraTrauma = Math.min(1, cameraTrauma + 0.48);
+                  setCombatBanner(
+                    `⚡ POSTURA QUEBRADA em ${oni.name}! Aproxime-se e aperte [J] para Golpe Crítico!`
+                  );
+                } else {
+                  soundEngine.playOniHit(false);
+                  const isLowerMoon =
+                    oni.tier === 'Lua Inferior' || oni.tier === 'Lua Superior';
+                  const guaranteesStagger =
+                    strikeMode === 'guard_counter' ||
+                    strikeMode === 'heavy' ||
+                    strikeMode === 'jump_attack';
+                  const canStaggerOni = isLowerMoon
+                    ? true
+                    : guaranteesStagger ||
+                      comboStep === 4 ||
+                      strikeMode === 'running_attack' ||
+                      oni.combatState === 'recover' ||
+                      oni.combatState === 'windup';
+                  if (oni.combatState !== 'posture_broken' && canStaggerOni) {
+                    oni.combatState = 'stagger';
+                    oni.isParriedStagger = false;
+                    oni.heavyStagger = isHeavyLike;
+                    oni.comboRemaining = 0;
+                    oni.stateTimer = isLowerMoon
+                      ? strikeMode === 'guard_counter'
+                        ? 0.62
+                        : strikeMode === 'heavy'
+                        ? 0.54
+                        : guaranteesStagger
+                        ? 0.44
+                        : 0.3
+                      : strikeMode === 'guard_counter'
+                      ? 0.84
                       : strikeMode === 'heavy'
-                      ? 0.54
+                      ? 0.72
                       : guaranteesStagger
-                      ? 0.44
-                      : 0.3
-                    : strikeMode === 'guard_counter'
-                    ? 0.84
-                    : strikeMode === 'heavy'
-                    ? 0.72
-                    : guaranteesStagger
-                    ? 0.58
-                    : 0.36;
-                  oni.stateDuration = oni.stateTimer;
+                      ? 0.58
+                      : 0.36;
+                    oni.stateDuration = oni.stateTimer;
+                  }
                 }
               }
+            } else {
+              if (isHeavyLike) soundEngine.playHeavyImpact(false);
+              else soundEngine.playOniHit(false);
             }
           }
         }
+      }
+
+      // 2b. Check Online PvP Player Hit (Authoritatively validated for Safe Zones & Party on server)
+      if (isOnlineMode && onlineClient) {
+        const hitPvp = checkPvpAttackHits(
+          playerPos.x,
+          playerPos.z,
+          forwardX,
+          forwardZ,
+          maxReach + 0.35,
+          totalAttackDamage,
+          isHeavyLike,
+          !isUnarmed && !isAxe ? learnedBreathingRef.current : null
+        );
+        if (hitPvp) return;
       }
 
       if (hitOni) return;
@@ -14068,6 +15770,7 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
 
     const resolveRiposteImpact = () => {
       const target = riposteTargetOni;
+      riposteTargetOni = null;
       if (!target || target.combatState === 'dying' || target.combatState === 'downed') return;
 
       const eqWeapon = stateRef.current.equippedWeapon;
@@ -14092,9 +15795,12 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
         baseDmg * (2.65 + gearBuffs.critDamageMultBonus)
       );
 
-      target.hp -= critDamage;
+      const isSharedOnlineTarget = Boolean(isOnlineMode && target.isOnlineShared);
+      if (!isSharedOnlineTarget) {
+        target.hp -= critDamage;
+        target.posture = 0;
+      }
       target.hitFlashTimer = 0.35;
-      target.posture = 0;
       pendingStatsRef.current.damageDealt += critDamage;
 
       soundEngine.playRiposteImpact();
@@ -14104,31 +15810,60 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
       const dx = target.group.position.x - slayer.root.position.x;
       const dz = target.group.position.z - slayer.root.position.z;
       const dist = Math.hypot(dx, dz) || 1;
-      const pushX = target.group.position.x + (dx / dist) * 1.65;
-      const pushZ = target.group.position.z + (dz / dist) * 1.65;
-      const prevVid = getContainingVillageId(target.group.position.x, target.group.position.z, ALL_VILLAGES, -0.35);
-      const nextVid = getContainingVillageId(pushX, pushZ, ALL_VILLAGES, -0.35);
-      if (prevVid === nextVid || nextVid === 0 || villageHasOpenGate(nextVid, interactiveGates)) {
-        target.group.position.set(pushX, groundHeightAt(pushX, pushZ), pushZ);
-        resolveWorldCollisions(target.group.position, 0.55, true);
-        target.group.position.y = groundHeightAt(target.group.position.x, target.group.position.z);
-      }
+      const dirNormX = dx / dist;
+      const dirNormZ = dz / dist;
 
-      if (target.hp <= 0) {
-        handleOniReachedZeroHp(target, true);
-      } else {
-        (target.telegraphRingMesh.material as THREE.MeshBasicMaterial).color.setHex(0xef233c);
-        target.combatState = 'stagger';
-        target.stateTimer = 1.15;
-        target.stateDuration = 1.15;
-        target.attackCooldown = Math.max(target.attackCooldown, 1.45);
+      if (isSharedOnlineTarget && onlineClient) {
+        onlineClient.sendOniHit({
+          oniId: target.id,
+          damage: critDamage,
+          postureDamage: 0,
+          heavy: true,
+          knockbackX: dirNormX * 1.65,
+          knockbackZ: dirNormZ * 1.65,
+        });
+        onlineClient.sendVfx({
+          kind: 'impact_burst',
+          x: target.group.position.x,
+          y: target.group.position.y + 1.15,
+          z: target.group.position.z,
+          yaw: slayer.root.rotation.y,
+          style: !isUnarmed ? learnedBreathingRef.current : null,
+          heavy: true,
+        });
         setCombatBanner(`🩸 GOLPE CRÍTICO em ${target.name}: -${critDamage} PV!`);
+      } else {
+        const pushX = target.group.position.x + dirNormX * 1.65;
+        const pushZ = target.group.position.z + dirNormZ * 1.65;
+        const prevVid = getContainingVillageId(target.group.position.x, target.group.position.z, ALL_VILLAGES, -0.35);
+        const nextVid = getContainingVillageId(pushX, pushZ, ALL_VILLAGES, -0.35);
+        if (prevVid === nextVid || nextVid === 0 || villageHasOpenGate(nextVid, interactiveGates)) {
+          target.group.position.set(pushX, groundHeightAt(pushX, pushZ), pushZ);
+          resolveWorldCollisions(target.group.position, 0.55, true);
+          target.group.position.y = groundHeightAt(target.group.position.x, target.group.position.z);
+        }
+
+        if (target.hp <= 0) {
+          handleOniReachedZeroHp(target, true);
+        } else {
+          (target.telegraphRingMesh.material as THREE.MeshBasicMaterial).color.setHex(0xef233c);
+          target.combatState = 'stagger';
+          target.stateTimer = 1.15;
+          target.stateDuration = 1.15;
+          target.attackCooldown = Math.max(target.attackCooldown, 1.45);
+          setCombatBanner(`🩸 GOLPE CRÍTICO em ${target.name}: -${critDamage} PV!`);
+        }
       }
       ultimateInvulnTimer = Math.max(ultimateInvulnTimer, 0.75);
     };
 
     const startOniExecution = (): boolean => {
-      if (wakeUpCutsceneRef.current.active || isPlayerDead) return false;
+      if (
+        wakeUpCutsceneRef.current.active ||
+        isPlayerDead ||
+        (isOnlineMode &&
+          localKnockoutUntilMs > (onlineClient ? onlineClient.getEstimatedServerNowMs() : Date.now()))
+      ) return false;
       if (
         combatAction === 'dead' ||
         combatAction === 'guard_break' ||
@@ -14208,7 +15943,12 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
       kind: 'light' | 'heavy' | 'roll' | 'parry',
       fromDummyTraining = false
     ) => {
-      if (wakeUpCutsceneRef.current.active || isPlayerDead) return;
+      if (
+        wakeUpCutsceneRef.current.active ||
+        isPlayerDead ||
+        (isOnlineMode &&
+          localKnockoutUntilMs > (onlineClient ? onlineClient.getEstimatedServerNowMs() : Date.now()))
+      ) return;
       if (isTrainingAtDummyRef.current && !fromDummyTraining) {
         stopContinuousDummyTraining();
       }
@@ -14223,8 +15963,18 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
       ) {
         return;
       }
+      if (!hasCompletedTutorialRef.current) {
+        const tr = tutorialTrackerRef.current;
+        if ((kind === 'light' || kind === 'heavy') && !tr.attacked) {
+          tr.attacked = true;
+          tr.dirty = true;
+        } else if (kind === 'roll' && !tr.rolled) {
+          tr.rolled = true;
+          tr.dirty = true;
+        }
+      }
 
-      // Queue action in ~250ms Souls Input Buffer if another animation is currently committed
+      // Queue action in responsive Demon Slayer Input Buffer or execute early cancel right after slash follow-through
       if (
         combatAction !== 'idle' &&
         combatAction !== 'guard' &&
@@ -14236,21 +15986,31 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
           combatAction = 'idle';
           combatActionTimer = 0;
         } else {
-          const canBufferNow = progress >= 0.35;
-          const canCancelIntoRoll =
-            kind === 'roll' &&
-            (combatAction === 'light_attack' ||
-              combatAction === 'heavy_attack' ||
-              combatAction === 'running_attack' ||
-              combatAction === 'guard_counter' ||
-              combatAction === 'jump_attack') &&
-            progress >= 0.72;
-          if (!canCancelIntoRoll) {
+          const isAnyAttackAction =
+            combatAction === 'light_attack' ||
+            combatAction === 'heavy_attack' ||
+            combatAction === 'running_attack' ||
+            combatAction === 'guard_counter' ||
+            combatAction === 'jump_attack';
+          const canBufferNow = progress >= 0.24;
+          const canCancelIntoDefense =
+            (kind === 'roll' || kind === 'parry') &&
+            isAnyAttackAction &&
+            progress >= (combatAction === 'light_attack' ? 0.56 : 0.68);
+          const canChainComboNow =
+            combatAction === 'light_attack' &&
+            (kind === 'light' || kind === 'heavy') &&
+            progress >= (comboStep === 4 ? 0.74 : 0.62);
+          if (!canCancelIntoDefense && !canChainComboNow) {
             if (canBufferNow) {
-              bufferedAction = { kind, timer: 0.28 };
+              bufferedAction = { kind, timer: 0.34 };
             }
             return;
           }
+          // Smoothly exit previous attack recovery into next chained strike or defensive dodge/parry
+          bufferedAction = null;
+          combatAction = 'idle';
+          combatActionTimer = 0;
         }
       }
 
@@ -14380,6 +16140,17 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
             rollWorldZ,
             stateRef.current.settings.particleQuality || 'alta'
           );
+          if (isOnlineMode && onlineClient) {
+            onlineClient.sendVfx({
+              kind: 'dodge_roll',
+              x: slayer.root.position.x,
+              y: slayer.root.position.y,
+              z: slayer.root.position.z,
+              yaw: Math.atan2(rollWorldX, rollWorldZ),
+              style: THUNDER_BREATHING_NAME,
+              durationSec: 0.44,
+            });
+          }
           groundVfx.spawnThunderRollGroundKickup(
             slayer.root.position.x,
             slayer.root.position.y,
@@ -14423,6 +16194,17 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
             rollWorldZ,
             stateRef.current.settings.particleQuality || 'alta'
           );
+          if (isOnlineMode && onlineClient) {
+            onlineClient.sendVfx({
+              kind: 'dodge_roll',
+              x: slayer.root.position.x,
+              y: slayer.root.position.y,
+              z: slayer.root.position.z,
+              yaw: Math.atan2(rollWorldX, rollWorldZ),
+              style: FLAME_BREATHING_NAME,
+              durationSec: 0.46,
+            });
+          }
           spawnRollDustBurst(
             slayer.root.position.x,
             slayer.root.position.y,
@@ -14462,6 +16244,17 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
             rollWorldZ,
             stateRef.current.settings.particleQuality || 'alta'
           );
+          if (isOnlineMode && onlineClient) {
+            onlineClient.sendVfx({
+              kind: 'dodge_roll',
+              x: slayer.root.position.x,
+              y: slayer.root.position.y,
+              z: slayer.root.position.z,
+              yaw: Math.atan2(rollWorldX, rollWorldZ),
+              style: WATER_BREATHING_NAME,
+              durationSec: 0.46,
+            });
+          }
           spawnRollDustBurst(
             slayer.root.position.x,
             slayer.root.position.y,
@@ -14504,6 +16297,17 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
           8,
           'launch'
         );
+        if (isOnlineMode && onlineClient) {
+          onlineClient.sendVfx({
+            kind: 'dodge_roll',
+            x: slayer.root.position.x,
+            y: slayer.root.position.y,
+            z: slayer.root.position.z,
+            yaw: Math.atan2(rollWorldX, rollWorldZ),
+            style: null,
+            durationSec: 0.56,
+          });
+        }
         soundEngine.playDodgeRoll();
         stateRef.current.onGainExp('stamina', 10, 'Esquiva e Agilidade');
         advanceAgilityTrialsOnRoll();
@@ -14658,7 +16462,14 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
       const fwdZ = Math.cos(slayer.root.rotation.y);
 
       hitAppliedThisSwing = false;
+      slashVfxTriggeredThisSwing = false;
+      swingLungeAppliedThisSwing = false;
+      activeSwingIsHeavy = false;
       currentSwingIsDummy = fromDummyTraining;
+
+      // Plant feet crisply during the initial wind-up gather; explosive lunge fires right as the blade snaps forward!
+      momentumVelX *= 0.24;
+      momentumVelZ *= 0.24;
 
       if (isGuardCounterTrigger) {
         guardCounterWindowTimer = 0;
@@ -14666,10 +16477,11 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
         combatAction = 'guard_counter';
         combatActionDuration = Math.max(0.64, 0.76 - kenjutsuLevel * 0.004);
         combatActionTimer = combatActionDuration;
+        activeSlashVfxStartProg = 0.22;
         activeHitStartProg = 0.34;
+        activeSwingLungeImpulse = 6.2;
+        activeSwingIsHeavy = true;
         heavySwingSoundPlayed = true;
-        momentumVelX = fwdX * 5.2;
-        momentumVelZ = fwdZ * 5.2;
         soundEngine.playGuardCounter();
         soundEngine.playHeavySwing();
         setCombatBanner('⚡ CONTRA-GUARDA! Revide com Poise e alta quebra de postura!');
@@ -14677,20 +16489,26 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
         combatAction = 'jump_attack';
         combatActionDuration = Math.max(0.58, 0.72 - kenjutsuLevel * 0.004);
         combatActionTimer = combatActionDuration;
-        activeHitStartProg = 0.48;
+        activeSlashVfxStartProg = 0.32;
+        activeHitStartProg = 0.45;
+        activeSwingLungeImpulse = 5.0;
+        activeSwingIsHeavy = true;
         heavySwingSoundPlayed = false;
         playerVelY = Math.min(playerVelY, -10.5);
-        momentumVelX = fwdX * 4.4;
-        momentumVelZ = fwdZ * 4.4;
+        momentumVelX = fwdX * 3.2;
+        momentumVelZ = fwdZ * 3.2;
         soundEngine.playHeavyWindup();
       } else if (isRunningAttackTrigger) {
         combatAction = 'running_attack';
-        combatActionDuration = Math.max(0.54, 0.66 - kenjutsuLevel * 0.004);
+        combatActionDuration = Math.max(0.52, 0.64 - kenjutsuLevel * 0.004);
         combatActionTimer = combatActionDuration;
-        activeHitStartProg = 0.34;
+        activeSlashVfxStartProg = 0.18;
+        activeHitStartProg = 0.29;
+        activeSwingLungeImpulse = 8.4;
+        activeSwingIsHeavy = false;
         heavySwingSoundPlayed = false;
-        momentumVelX = fwdX * 7.6;
-        momentumVelZ = fwdZ * 7.6;
+        momentumVelX = fwdX * 4.2;
+        momentumVelZ = fwdZ * 4.2;
         soundEngine.playKatanaSwing(3);
       } else if (kind === 'heavy') {
         heavyAttackCooldown = HEAVY_ATTACK_COOLDOWN_SECONDS;
@@ -14699,15 +16517,16 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
         combatAction = 'heavy_attack';
         combatActionDuration = Math.max(0.76, 0.94 - kenjutsuLevel * 0.006);
         combatActionTimer = combatActionDuration;
-        activeHitStartProg = 0.43;
+        activeSlashVfxStartProg = 0.37;
+        activeHitStartProg = 0.44;
+        activeSwingLungeImpulse = 7.4;
+        activeSwingIsHeavy = true;
         heavySwingSoundPlayed = false;
-        momentumVelX = fwdX * 5.4;
-        momentumVelZ = fwdZ * 5.4;
         soundEngine.playHeavyWindup();
       } else {
         const maxCombo = 4;
         comboStep = comboResetTimer > 0 ? (comboStep % maxCombo) + 1 : 1;
-        comboResetTimer = 1.25;
+        comboResetTimer = 1.45;
         combatAction = 'light_attack';
         const baseDur =
           comboStep === 4
@@ -14715,24 +16534,52 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
               ? 0.62
               : isAxe
               ? 0.78
-              : 0.74
+              : 0.72
             : isUnarmed
             ? 0.48
             : isAxe
             ? 0.64
-            : 0.58;
-        combatActionDuration = Math.max(0.42, baseDur - kenjutsuLevel * 0.005);
+            : comboStep === 2
+            ? 0.54
+            : comboStep === 3
+            ? 0.55
+            : 0.56;
+        combatActionDuration = Math.max(0.41, baseDur - kenjutsuLevel * 0.005);
         combatActionTimer = combatActionDuration;
-        activeHitStartProg = 0.30;
-        const lungeImpulse = fromDummyTraining ? 0 : comboStep === 4 ? 4.8 : 2.9;
-        momentumVelX = fwdX * lungeImpulse;
-        momentumVelZ = fwdZ * lungeImpulse;
-        soundEngine.playKatanaSwing(comboStep);
+        activeSlashVfxStartProg =
+          comboStep === 4 ? 0.28 : comboStep === 1 ? 0.21 : 0.19;
+        activeHitStartProg =
+          comboStep === 4 ? 0.37 : comboStep === 1 ? 0.30 : 0.28;
+        activeSwingLungeImpulse = fromDummyTraining
+          ? 0
+          : comboStep === 4
+          ? 8.4
+          : comboStep === 3
+          ? 6.3
+          : comboStep === 2
+          ? 5.8
+          : 5.4;
+        activeSwingIsHeavy = comboStep === 4;
       }
 
-      // Demon Slayer Thunder Breathing basic attack particles & lightning crackle on every sword swing!
-      if (learnedBreathingRef.current === THUNDER_BREATHING_NAME && !isUnarmed && !isAxe) {
-        const yaw = slayer.root.rotation.y;
+      if (isUnarmed) {
+        pendingStatsRef.current.unarmedPunches += 1;
+      } else {
+        pendingStatsRef.current.katanaSwings += 1;
+      }
+    };
+
+    const emitSyncedBasicSlashVfx = () => {
+      const eqWep = stateRef.current.equippedWeapon;
+      const isUnarmedNow = eqWep === 'none';
+      const isAxeNow = eqWep === 'axe_woodcutter';
+      const yaw = slayer.root.rotation.y;
+
+      if (!activeSwingIsHeavy || combatAction === 'light_attack') {
+        soundEngine.playKatanaSwing(comboStep || 1);
+      }
+
+      if (learnedBreathingRef.current === THUNDER_BREATHING_NAME && !isUnarmedNow && !isAxeNow) {
         _thunderOrigin.copy(slayer.root.position);
         _thunderFwd.set(Math.sin(yaw), 0, Math.cos(yaw));
         _thunderRight.set(Math.cos(yaw), 0, -Math.sin(yaw));
@@ -14741,12 +16588,11 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
           _thunderFwd,
           _thunderRight,
           stateRef.current.settings.particleQuality || 'alta',
-          kind === 'heavy' || comboStep === 4,
-          comboStep
+          activeSwingIsHeavy,
+          comboStep || 1
         );
-        soundEngine.playThunderSlash(kind === 'heavy' || comboStep === 4 ? 1.25 : 0.92);
-      } else if (learnedBreathingRef.current === FLAME_BREATHING_NAME && !isUnarmed && !isAxe) {
-        const yaw = slayer.root.rotation.y;
+        soundEngine.playThunderSlash(activeSwingIsHeavy ? 1.25 : 0.94);
+      } else if (learnedBreathingRef.current === FLAME_BREATHING_NAME && !isUnarmedNow && !isAxeNow) {
         _flameOrigin.copy(slayer.root.position);
         _flameFwd.set(Math.sin(yaw), 0, Math.cos(yaw));
         _flameRight.set(Math.cos(yaw), 0, -Math.sin(yaw));
@@ -14754,13 +16600,12 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
           _flameOrigin,
           _flameFwd,
           _flameRight,
-          kind === 'heavy' || comboStep === 4,
-          comboStep,
+          activeSwingIsHeavy,
+          comboStep || 1,
           stateRef.current.settings.particleQuality || 'alta'
         );
-        soundEngine.playFlameSlash(kind === 'heavy' || comboStep === 4);
-      } else if (learnedBreathingRef.current === WATER_BREATHING_NAME && !isUnarmed && !isAxe) {
-        const yaw = slayer.root.rotation.y;
+        soundEngine.playFlameSlash(activeSwingIsHeavy);
+      } else if (learnedBreathingRef.current === WATER_BREATHING_NAME && !isUnarmedNow && !isAxeNow) {
         _waterOrigin.copy(slayer.root.position);
         _waterFwd.set(Math.sin(yaw), 0, Math.cos(yaw));
         _waterRight.set(Math.cos(yaw), 0, -Math.sin(yaw));
@@ -14768,17 +16613,24 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
           _waterOrigin,
           _waterFwd,
           _waterRight,
-          kind === 'heavy' || comboStep === 4,
-          comboStep,
+          activeSwingIsHeavy,
+          comboStep || 1,
           stateRef.current.settings.particleQuality || 'alta'
         );
-        soundEngine.playWaterSlash(kind === 'heavy' || comboStep === 4);
+        soundEngine.playWaterSlash(activeSwingIsHeavy);
       }
 
-      if (isUnarmed) {
-        pendingStatsRef.current.unarmedPunches += 1;
-      } else {
-        pendingStatsRef.current.katanaSwings += 1;
+      if (isOnlineMode && onlineClient) {
+        onlineClient.sendVfx({
+          kind: 'slash_basic',
+          x: slayer.root.position.x,
+          y: slayer.root.position.y,
+          z: slayer.root.position.z,
+          yaw,
+          style: isUnarmedNow ? 'unarmed' : !isAxeNow ? learnedBreathingRef.current || null : null,
+          heavy: activeSwingIsHeavy,
+          comboStep: comboStep || 1,
+        });
       }
     };
 
@@ -14845,12 +16697,21 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
     };
 
     const triggerJump = () => {
-      if (wakeUpCutsceneRef.current.active || isPlayerDead) return;
+      if (
+        wakeUpCutsceneRef.current.active ||
+        isPlayerDead ||
+        (isOnlineMode &&
+          localKnockoutUntilMs > (onlineClient ? onlineClient.getEstimatedServerNowMs() : Date.now()))
+      ) return;
       if (isTrainingAtDummyRef.current) stopContinuousDummyTraining();
       if (!isGrounded) return;
       const jumpPower = computeAttributeValue(stateRef.current.attributes.jump);
       playerVelY = jumpPower;
       isGrounded = false;
+      if (!hasCompletedTutorialRef.current && !tutorialTrackerRef.current.jumped) {
+        tutorialTrackerRef.current.jumped = true;
+        tutorialTrackerRef.current.dirty = true;
+      }
       soundEngine.playJump();
       groundVfx.spawnLandingImpact(
         slayer.root.position.x,
@@ -14934,7 +16795,12 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
 
     // Execute any of the 10 Thunder Breathing Forms (PC keys 1..0 or Mobile Radial Wheel)
     const triggerThunderFormExecution = (formIndex: number) => {
-      if (wakeUpCutsceneRef.current.active || isPlayerDead) return;
+      if (
+        wakeUpCutsceneRef.current.active ||
+        isPlayerDead ||
+        (isOnlineMode &&
+          localKnockoutUntilMs > (onlineClient ? onlineClient.getEstimatedServerNowMs() : Date.now()))
+      ) return;
       if (learnedBreathingRef.current !== THUNDER_BREATHING_NAME) {
         setCombatBanner('Aprenda a Respiração do Trovão com o Mestre Jigoro no Monte Raikō!');
         return;
@@ -15037,6 +16903,19 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
         _thunderRight,
         stateRef.current.settings.particleQuality || 'alta'
       );
+      if (isOnlineMode && onlineClient) {
+        onlineClient.sendVfx({
+          kind: 'breathing_form',
+          x: slayer.root.position.x,
+          y: slayer.root.position.y,
+          z: slayer.root.position.z,
+          yaw: slayer.root.rotation.y,
+          style: THUNDER_BREATHING_NAME,
+          formIndex: form.index,
+          heavy: Boolean(form.isUltimate),
+          durationSec: form.durationSec,
+        });
+      }
       soundEngine.playThunderSkill(form.index);
       cameraTrauma = Math.min(1, cameraTrauma + (form.index >= 7 ? 0.52 : 0.34));
 
@@ -15051,7 +16930,12 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
 
     // Execute any of the 9 Flame Breathing Forms (PC keys 1..9 or Mobile Radial Wheel)
     const triggerFlameFormExecution = (formIndex: number) => {
-      if (wakeUpCutsceneRef.current.active || isPlayerDead) return;
+      if (
+        wakeUpCutsceneRef.current.active ||
+        isPlayerDead ||
+        (isOnlineMode &&
+          localKnockoutUntilMs > (onlineClient ? onlineClient.getEstimatedServerNowMs() : Date.now()))
+      ) return;
       if (learnedBreathingRef.current !== FLAME_BREATHING_NAME) {
         setCombatBanner('Aprenda a Respiração das Chamas na Mansão das Chamas (1,5 km Oeste)!');
         return;
@@ -15152,6 +17036,19 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
         _flameRight,
         stateRef.current.settings.particleQuality || 'alta'
       );
+      if (isOnlineMode && onlineClient) {
+        onlineClient.sendVfx({
+          kind: 'breathing_form',
+          x: slayer.root.position.x,
+          y: slayer.root.position.y,
+          z: slayer.root.position.z,
+          yaw: slayer.root.rotation.y,
+          style: FLAME_BREATHING_NAME,
+          formIndex: form.index,
+          heavy: Boolean(form.isUltimate),
+          durationSec: form.durationSec,
+        });
+      }
       soundEngine.playFlameSkill(form.index);
       cameraTrauma = Math.min(1, cameraTrauma + (form.isUltimate ? 0.65 : form.index >= 6 ? 0.48 : 0.34));
 
@@ -15174,7 +17071,12 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
 
     // Execute any of the 10 Water Breathing Forms (PC keys 1..9 & 0 or Mobile Radial Wheel)
     const triggerWaterFormExecution = (formIndex: number) => {
-      if (wakeUpCutsceneRef.current.active || isPlayerDead) return;
+      if (
+        wakeUpCutsceneRef.current.active ||
+        isPlayerDead ||
+        (isOnlineMode &&
+          localKnockoutUntilMs > (onlineClient ? onlineClient.getEstimatedServerNowMs() : Date.now()))
+      ) return;
       if (learnedBreathingRef.current !== WATER_BREATHING_NAME) {
         setCombatBanner('Aprenda a Respiração da Água na Casa do Mestre da Água (1,5 km Sul)!');
         return;
@@ -15275,6 +17177,19 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
         _waterRight,
         stateRef.current.settings.particleQuality || 'alta'
       );
+      if (isOnlineMode && onlineClient) {
+        onlineClient.sendVfx({
+          kind: 'breathing_form',
+          x: slayer.root.position.x,
+          y: slayer.root.position.y,
+          z: slayer.root.position.z,
+          yaw: slayer.root.rotation.y,
+          style: WATER_BREATHING_NAME,
+          formIndex: form.index,
+          heavy: Boolean(form.isUltimate),
+          durationSec: form.durationSec,
+        });
+      }
       soundEngine.playWaterForm(form.index);
       cameraTrauma = Math.min(1, cameraTrauma + (form.isUltimate ? 0.64 : form.index >= 7 ? 0.46 : 0.32));
 
@@ -15298,7 +17213,12 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
     // Physical conditioning workout: grants Vitality, Stamina, Strength and delayed Regeneration EXP!
     // (Boulder and its functions have been completely eliminated)
     const triggerExercise = () => {
-      if (wakeUpCutsceneRef.current.active || isPlayerDead) return;
+      if (
+        wakeUpCutsceneRef.current.active ||
+        isPlayerDead ||
+        (isOnlineMode &&
+          localKnockoutUntilMs > (onlineClient ? onlineClient.getEstimatedServerNowMs() : Date.now()))
+      ) return;
       if (isTrainingAtDummyRef.current) stopContinuousDummyTraining();
       if (exerciseTimer > 0.1) return;
       if (slayer.sheathAnimMode !== 'none') {
@@ -15328,7 +17248,12 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
     };
 
     const triggerSheathToggle = () => {
-      if (wakeUpCutsceneRef.current.active || isPlayerDead) return;
+      if (
+        wakeUpCutsceneRef.current.active ||
+        isPlayerDead ||
+        (isOnlineMode &&
+          localKnockoutUntilMs > (onlineClient ? onlineClient.getEstimatedServerNowMs() : Date.now()))
+      ) return;
       if (!stateRef.current.equippedWeapon.startsWith('katana')) {
         setCombatBanner('Equipe uma Katana para sacar ou guardar na bainha.');
         return;
@@ -15388,6 +17313,7 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
           setActiveNpcDialogueQuestId(null);
           setActiveSignpostMessage(null);
           setIsTopOptionsOpen(false);
+          setIsWorldGuideModalOpen(false);
           return;
         }
         if (document.pointerLockElement) {
@@ -15819,7 +17745,11 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
         }
         return;
       }
-      const baseSens = (stateRef.current.settings.cameraSensitivity || 5) * 0.0018;
+      const clampedSens = Math.max(
+        1,
+        Math.min(15, Number(stateRef.current.settings.cameraSensitivity ?? 5) || 5)
+      );
+      const baseSens = clampedSens * 0.0018;
 
       // 1. Active Pointer Drag (Touch drag or Mouse button held down)
       if (isPointerDragging && (activeDragPointerId === null || e.pointerId === activeDragPointerId)) {
@@ -17107,13 +19037,28 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
         }
       }
 
-      const daySec = stateRef.current.settings.dayDurationSeconds || 300;
-      const nightSec = stateRef.current.settings.nightDurationSeconds || 600;
+      const daySec =
+        isOnlineMode && onlineWorldClockBaseMs > 0
+          ? ONLINE_DAY_DURATION_SEC
+          : stateRef.current.settings.dayDurationSeconds || 300;
+      const nightSec =
+        isOnlineMode && onlineWorldClockBaseMs > 0
+          ? ONLINE_NIGHT_DURATION_SEC
+          : stateRef.current.settings.nightDurationSeconds || 600;
       const totalCycleSec = daySec + nightSec;
 
-      cycleElapsedSec += dt;
-
-      const currentCyclePos = cycleElapsedSec % totalCycleSec;
+      let currentCyclePos: number;
+      if (isOnlineMode && onlineWorldClockBaseMs > 0 && onlineClient) {
+        const sharedCycle = computeOnlineWorldCycle(
+          onlineWorldClockBaseMs,
+          onlineClient.getEstimatedServerNowMs()
+        );
+        cycleElapsedSec = sharedCycle.elapsedSec;
+        currentCyclePos = sharedCycle.cyclePosSec;
+      } else {
+        cycleElapsedSec += dt;
+        currentCyclePos = cycleElapsedSec % totalCycleSec;
+      }
       const isNight = currentCyclePos >= daySec;
 
       if (wasNight && !isNight) {
@@ -17127,15 +19072,19 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
       // =======================================================================
       // F. DYNAMIC WEATHER STATE MACHINE (CLEAR / FOG / RAIN) & ATMOSPHERE
       // =======================================================================
-      weatherDurationRemaining -= dt;
-      if (weatherDurationRemaining <= 0) {
-        const roll = Math.random();
-        if (activeWeather === 'clear') {
-          activeWeather = roll < 0.52 ? 'rain' : 'fog';
-          weatherDurationRemaining = 95 + Math.random() * 45;
-        } else {
-          activeWeather = roll < 0.65 ? 'clear' : activeWeather === 'rain' ? 'fog' : 'rain';
-          weatherDurationRemaining = 95 + Math.random() * 45;
+      if (isOnlineMode && onlineServerWeather) {
+        activeWeather = onlineServerWeather;
+      } else {
+        weatherDurationRemaining -= dt;
+        if (weatherDurationRemaining <= 0) {
+          const roll = Math.random();
+          if (activeWeather === 'clear') {
+            activeWeather = roll < 0.52 ? 'rain' : 'fog';
+            weatherDurationRemaining = 95 + Math.random() * 45;
+          } else {
+            activeWeather = roll < 0.65 ? 'clear' : activeWeather === 'rain' ? 'fog' : 'rain';
+            weatherDurationRemaining = 95 + Math.random() * 45;
+          }
         }
       }
 
@@ -18057,6 +20006,7 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
         spots: ReadonlyArray<{ x: number; z: number }>,
         bossSpawn: { x: number; z: number }
       ) => {
+        if (isOnlineMode) return;
         const curRuin = getRuinRefById(ruinId).current;
         if (
           distCenter < 138 &&
@@ -18335,7 +20285,7 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
           (acc, o) => (!o.isRuinResident && !o.isFinalSelectionExam ? acc + 1 : acc),
           0
         );
-        if (outsideOniCount < maxNightOnis && oniSpawnTimer > 2.2) {
+        if (!isOnlineMode && outsideOniCount < maxNightOnis && oniSpawnTimer > 2.2) {
           oniSpawnTimer = 0;
           let ox = 0;
           let oz = 0;
@@ -18511,18 +20461,86 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
         if (
           (combatAction === 'heavy_attack' || combatAction === 'jump_attack') &&
           !heavySwingSoundPlayed &&
-          actionProgress >= 0.39
+          actionProgress >= 0.37
         ) {
           heavySwingSoundPlayed = true;
           soundEngine.playHeavySwing();
           cameraTrauma = Math.min(1, cameraTrauma + 0.13);
         }
+
+        const isActiveMeleeSwing =
+          combatAction === 'light_attack' ||
+          combatAction === 'heavy_attack' ||
+          combatAction === 'running_attack' ||
+          combatAction === 'jump_attack' ||
+          combatAction === 'guard_counter';
+
+        // Subtle mid-windup aim tracking so chained strikes redirect cleanly toward nearby Onis or stick direction
+        if (isActiveMeleeSwing && !swingLungeAppliedThisSwing && !currentSwingIsDummy) {
+          if (lockedOni && lockedOni.combatState !== 'dying') {
+            const steerYaw = Math.atan2(
+              lockedOni.group.position.x - slayer.root.position.x,
+              lockedOni.group.position.z - slayer.root.position.z
+            );
+            let sDiff = steerYaw - slayer.root.rotation.y;
+            while (sDiff < -Math.PI) sDiff += Math.PI * 2;
+            while (sDiff > Math.PI) sDiff -= Math.PI * 2;
+            slayer.root.rotation.y += sDiff * Math.min(1, dt * 11.0);
+          } else {
+            let aimX = 0;
+            let aimZ = 0;
+            if (keys['KeyW'] || keys['ArrowUp']) aimZ -= 1;
+            if (keys['KeyS'] || keys['ArrowDown']) aimZ += 1;
+            if (keys['KeyA'] || keys['ArrowLeft']) aimX -= 1;
+            if (keys['KeyD'] || keys['ArrowRight']) aimX += 1;
+            if (
+              Math.abs(joystickVecRef.current.x) > 0.12 ||
+              Math.abs(joystickVecRef.current.y) > 0.12
+            ) {
+              aimX += joystickVecRef.current.x;
+              aimZ += joystickVecRef.current.y;
+            }
+            if (aimX * aimX + aimZ * aimZ > 0.04) {
+              const cosC = Math.cos(cameraYaw);
+              const sinC = Math.sin(cameraYaw);
+              const worldAimX = aimX * cosC + aimZ * sinC;
+              const worldAimZ = -aimX * sinC + aimZ * cosC;
+              const steerYaw = Math.atan2(worldAimX, worldAimZ);
+              let sDiff = steerYaw - slayer.root.rotation.y;
+              while (sDiff < -Math.PI) sDiff += Math.PI * 2;
+              while (sDiff > Math.PI) sDiff -= Math.PI * 2;
+              slayer.root.rotation.y += sDiff * Math.min(1, dt * 9.5);
+            }
+          }
+        }
+
+        // Explosive forward step-lunge synced to the exact end of wind-up gather!
         if (
-          (combatAction === 'light_attack' ||
-            combatAction === 'heavy_attack' ||
-            combatAction === 'running_attack' ||
-            combatAction === 'jump_attack' ||
-            combatAction === 'guard_counter') &&
+          isActiveMeleeSwing &&
+          !swingLungeAppliedThisSwing &&
+          actionProgress >= Math.max(0.05, activeSlashVfxStartProg - 0.03)
+        ) {
+          swingLungeAppliedThisSwing = true;
+          if (activeSwingLungeImpulse > 0) {
+            const lungeFwdX = Math.sin(slayer.root.rotation.y);
+            const lungeFwdZ = Math.cos(slayer.root.rotation.y);
+            momentumVelX = lungeFwdX * activeSwingLungeImpulse;
+            momentumVelZ = lungeFwdZ * activeSwingLungeImpulse;
+          }
+        }
+
+        // Emit Demon Slayer curved Ukiyo-e slash arc & breathing SFX at the EXACT peak blade release!
+        if (
+          isActiveMeleeSwing &&
+          !slashVfxTriggeredThisSwing &&
+          actionProgress >= activeSlashVfxStartProg
+        ) {
+          slashVfxTriggeredThisSwing = true;
+          emitSyncedBasicSlashVfx();
+        }
+
+        if (
+          isActiveMeleeSwing &&
           !hitAppliedThisSwing &&
           actionProgress >= activeHitStartProg
         ) {
@@ -18598,6 +20616,17 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
             wetness,
             learnedBreathingRef.current
           );
+          if (isOnlineMode && onlineClient) {
+            onlineClient.sendVfx({
+              kind: 'katana_ground',
+              x: rpx,
+              y: groundHeightAt(rpx, rpz),
+              z: rpz,
+              yaw: slayer.root.rotation.y,
+              style: learnedBreathingRef.current || null,
+              heavy: true,
+            });
+          }
         }
         if (
           combatAction === 'execute_finisher' &&
@@ -18619,7 +20648,21 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
           executionTargetOni = null;
         }
 
-        if (combatActionTimer <= 0) {
+        // Fluid Demon Slayer early combo chaining & responsive defensive cancel out of light_attack follow-through!
+        if (combatAction === 'light_attack' && bufferedAction && !currentSwingIsDummy) {
+          const isDefBuffer = bufferedAction.kind === 'roll' || bufferedAction.kind === 'parry';
+          const earlyExecProg = isDefBuffer ? 0.56 : comboStep === 4 ? 0.74 : 0.62;
+          if (actionProgress >= earlyExecProg) {
+            const nextAction = bufferedAction.kind;
+            bufferedAction = null;
+            combatAction = 'idle';
+            combatActionTimer = 0;
+            actionProgress = 0;
+            startCombatAction(nextAction, false);
+          }
+        }
+
+        if (combatActionTimer <= 0 && combatAction !== 'idle') {
           if (combatAction === 'dead') {
             actionProgress = 1;
           } else {
@@ -18675,8 +20718,10 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
 
       const hasMoveStick = _moveVec.lengthSq() > 0.002;
       if (
-        combatAction === 'spawning' &&
-        actionProgress >= 0.54 &&
+        ((combatAction === 'spawning' && actionProgress >= 0.54) ||
+          (combatAction === 'light_attack' &&
+            !bufferedAction &&
+            actionProgress >= (comboStep === 4 ? 0.80 : 0.72))) &&
         hasMoveStick &&
         !isPlayerDead &&
         !isTrainingAtDummyRef.current
@@ -18686,11 +20731,31 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
         actionProgress = 0;
       }
 
+      const nowServerForKo =
+        isOnlineMode && onlineClient ? onlineClient.getEstimatedServerNowMs() : 0;
+      const isLocalKnockedOut = isOnlineMode && localKnockoutUntilMs > nowServerForKo;
+      if (isOnlineMode) {
+        const koRemSec = isLocalKnockedOut
+          ? Math.max(0, (localKnockoutUntilMs - nowServerForKo) / 1000)
+          : 0;
+        const koTenths = Math.ceil(koRemSec * 10);
+        if (koTenths !== lastKnockoutUiTenths) {
+          lastKnockoutUiTenths = koTenths;
+          setOnlineKnockoutSec(koTenths / 10);
+        }
+        if (isLocalKnockedOut) {
+          combatAction = 'dead';
+          actionProgress = 1;
+        }
+      }
+
       const canFreeMove =
         !isPlayerDead &&
+        !isLocalKnockedOut &&
         (combatAction === 'idle' || combatAction === 'guard' || combatAction === 'guard_recoil');
       const isMoving =
         !isPlayerDead &&
+        !isLocalKnockedOut &&
         !isTrainingAtDummyRef.current &&
         hasMoveStick &&
         exerciseTimer <= 0 &&
@@ -19307,7 +21372,7 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
         );
         resolveWorldCollisions(slayer.root.position, 0.42, true);
         enforceMountainClimbBoundary(prevX, prevZ, slayer.root.position);
-        const dampMult = Math.exp(-7.5 * dt);
+        const dampMult = Math.exp(-8.6 * dt);
         momentumVelX *= dampMult;
         momentumVelZ *= dampMult;
         if (Math.hypot(momentumVelX, momentumVelZ) < 0.08) {
@@ -19507,6 +21572,7 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
           const px = slayer.root.position.x;
           const pz = slayer.root.position.z;
 
+          let thunderWaveImpactOni: OniEntity | null = null;
           for (let oi = activeOnis.length - 1; oi >= 0; oi--) {
             const oni = activeOnis[oi];
             if (oni.combatState === 'dying' || oni.combatState === 'downed') continue;
@@ -19517,9 +21583,23 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
             const dot = (dx * sk.dashDirX + dz * sk.dashDirZ) / Math.max(0.001, d);
             if (!sk.form.isAoe360 && dot < 0.12 && d > 2.4) continue;
 
-            oni.hp -= perHitDmg;
+            if (!thunderWaveImpactOni) thunderWaveImpactOni = oni;
+            if (!isOnlineMode || !oni.isOnlineShared) {
+              oni.hp -= perHitDmg;
+            } else if (onlineClient) {
+              onlineClient.sendOniHit({
+                oniId: oni.id,
+                damage: perHitDmg,
+                postureDamage: sk.form.postureDamage,
+                heavy: Boolean(sk.form.isUltimate),
+                knockbackX: sk.dashDirX * 0.9,
+                knockbackZ: sk.dashDirZ * 0.9,
+              });
+            }
             oni.hitFlashTimer = 0.25;
-            oni.posture = Math.min(oni.maxPosture, oni.posture + sk.form.postureDamage);
+            if (!isOnlineMode || !oni.isOnlineShared) {
+              oni.posture = Math.min(oni.maxPosture, oni.posture + sk.form.postureDamage);
+            }
             oni.postureDecayTimer = 3.2;
             pendingStatsRef.current.damageDealt += perHitDmg;
 
@@ -19534,14 +21614,42 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
             if (oni.combatState === 'posture_broken') {
               ultimateInvulnTimer = Math.max(ultimateInvulnTimer, 0.85);
             }
-            if (oni.hp <= 0) {
-              handleOniReachedZeroHp(oni, true);
-            } else if (oni.combatState !== 'posture_broken') {
-              oni.combatState = 'stagger';
-              oni.stateTimer =
-                oni.tier === 'Lua Inferior' || oni.tier === 'Lua Superior' ? 0.42 : 0.62;
-              oni.stateDuration = oni.stateTimer;
+            if (!isOnlineMode || !oni.isOnlineShared) {
+              if (oni.hp <= 0) {
+                handleOniReachedZeroHp(oni, true);
+              } else if (oni.combatState !== 'posture_broken') {
+                oni.combatState = 'stagger';
+                oni.stateTimer =
+                  oni.tier === 'Lua Inferior' || oni.tier === 'Lua Superior' ? 0.42 : 0.62;
+                oni.stateDuration = oni.stateTimer;
+              }
             }
+          }
+          if (isOnlineMode && onlineClient && thunderWaveImpactOni) {
+            onlineClient.sendVfx({
+              kind: 'impact_burst',
+              x: thunderWaveImpactOni.group.position.x,
+              y: thunderWaveImpactOni.group.position.y + 1.15,
+              z: thunderWaveImpactOni.group.position.z,
+              yaw: slayer.root.rotation.y,
+              style: THUNDER_BREATHING_NAME,
+              heavy: Boolean(sk.form.isUltimate),
+            });
+          }
+
+          if (isOnlineMode && onlineClient) {
+            checkPvpAttackHits(
+              px,
+              pz,
+              sk.dashDirX,
+              sk.dashDirZ,
+              sk.form.rangeMeters,
+              perHitDmg,
+              Boolean(sk.form.isUltimate),
+              THUNDER_BREATHING_NAME,
+              sk.form.index,
+              Boolean(sk.form.isAoe360)
+            );
           }
 
           // Check Mountain Dummy & Flame Mansion Dummy hits during Thunder Skills
@@ -19720,6 +21828,7 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
           const px = slayer.root.position.x;
           const pz = slayer.root.position.z;
 
+          let flameWaveImpactOni: OniEntity | null = null;
           for (let oi = activeOnis.length - 1; oi >= 0; oi--) {
             const oni = activeOnis[oi];
             if (oni.combatState === 'dying' || oni.combatState === 'downed') continue;
@@ -19730,9 +21839,23 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
             const dot = (dx * fsk.dashDirX + dz * fsk.dashDirZ) / Math.max(0.001, d);
             if (!fsk.form.isAoe360 && dot < 0.12 && d > 2.5) continue;
 
-            oni.hp -= perHitDmg;
+            if (!flameWaveImpactOni) flameWaveImpactOni = oni;
+            if (!isOnlineMode || !oni.isOnlineShared) {
+              oni.hp -= perHitDmg;
+            } else if (onlineClient) {
+              onlineClient.sendOniHit({
+                oniId: oni.id,
+                damage: perHitDmg,
+                postureDamage: fsk.form.postureDamage,
+                heavy: Boolean(fsk.form.isUltimate),
+                knockbackX: fsk.dashDirX * 0.9,
+                knockbackZ: fsk.dashDirZ * 0.9,
+              });
+            }
             oni.hitFlashTimer = 0.25;
-            oni.posture = Math.min(oni.maxPosture, oni.posture + fsk.form.postureDamage);
+            if (!isOnlineMode || !oni.isOnlineShared) {
+              oni.posture = Math.min(oni.maxPosture, oni.posture + fsk.form.postureDamage);
+            }
             oni.postureDecayTimer = 3.2;
             pendingStatsRef.current.damageDealt += perHitDmg;
 
@@ -19746,14 +21869,42 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
             if (oni.combatState === 'posture_broken') {
               ultimateInvulnTimer = Math.max(ultimateInvulnTimer, 0.85);
             }
-            if (oni.hp <= 0) {
-              handleOniReachedZeroHp(oni, true);
-            } else if (oni.combatState !== 'posture_broken') {
-              oni.combatState = 'stagger';
-              oni.stateTimer =
-                oni.tier === 'Lua Inferior' || oni.tier === 'Lua Superior' ? 0.44 : 0.66;
-              oni.stateDuration = oni.stateTimer;
+            if (!isOnlineMode || !oni.isOnlineShared) {
+              if (oni.hp <= 0) {
+                handleOniReachedZeroHp(oni, true);
+              } else if (oni.combatState !== 'posture_broken') {
+                oni.combatState = 'stagger';
+                oni.stateTimer =
+                  oni.tier === 'Lua Inferior' || oni.tier === 'Lua Superior' ? 0.44 : 0.66;
+                oni.stateDuration = oni.stateTimer;
+              }
             }
+          }
+          if (isOnlineMode && onlineClient && flameWaveImpactOni) {
+            onlineClient.sendVfx({
+              kind: 'impact_burst',
+              x: flameWaveImpactOni.group.position.x,
+              y: flameWaveImpactOni.group.position.y + 1.15,
+              z: flameWaveImpactOni.group.position.z,
+              yaw: slayer.root.rotation.y,
+              style: FLAME_BREATHING_NAME,
+              heavy: Boolean(fsk.form.isUltimate),
+            });
+          }
+
+          if (isOnlineMode && onlineClient) {
+            checkPvpAttackHits(
+              px,
+              pz,
+              fsk.dashDirX,
+              fsk.dashDirZ,
+              fsk.form.rangeMeters,
+              perHitDmg,
+              Boolean(fsk.form.isUltimate),
+              FLAME_BREATHING_NAME,
+              fsk.form.index,
+              Boolean(fsk.form.isAoe360)
+            );
           }
 
           // Check Mansão das Chamas Dummy hits during Flame Skills
@@ -19920,6 +22071,7 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
           const px = slayer.root.position.x;
           const pz = slayer.root.position.z;
 
+          let waterWaveImpactOni: OniEntity | null = null;
           for (let oi = activeOnis.length - 1; oi >= 0; oi--) {
             const oni = activeOnis[oi];
             if (oni.combatState === 'dying' || oni.combatState === 'downed') continue;
@@ -19930,9 +22082,23 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
             const dot = (dx * wsk.dashDirX + dz * wsk.dashDirZ) / Math.max(0.001, d);
             if (!wsk.form.isAoe360 && dot < 0.12 && d > 2.5) continue;
 
-            oni.hp -= perHitDmg;
+            if (!waterWaveImpactOni) waterWaveImpactOni = oni;
+            if (!isOnlineMode || !oni.isOnlineShared) {
+              oni.hp -= perHitDmg;
+            } else if (onlineClient) {
+              onlineClient.sendOniHit({
+                oniId: oni.id,
+                damage: perHitDmg,
+                postureDamage: wsk.form.postureDamage,
+                heavy: Boolean(wsk.form.isUltimate),
+                knockbackX: wsk.dashDirX * 0.9,
+                knockbackZ: wsk.dashDirZ * 0.9,
+              });
+            }
             oni.hitFlashTimer = 0.25;
-            oni.posture = Math.min(oni.maxPosture, oni.posture + wsk.form.postureDamage);
+            if (!isOnlineMode || !oni.isOnlineShared) {
+              oni.posture = Math.min(oni.maxPosture, oni.posture + wsk.form.postureDamage);
+            }
             oni.postureDecayTimer = 3.2;
             pendingStatsRef.current.damageDealt += perHitDmg;
 
@@ -19946,14 +22112,42 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
             if (oni.combatState === 'posture_broken') {
               ultimateInvulnTimer = Math.max(ultimateInvulnTimer, 0.85);
             }
-            if (oni.hp <= 0) {
-              handleOniReachedZeroHp(oni, true);
-            } else if (oni.combatState !== 'posture_broken') {
-              oni.combatState = 'stagger';
-              oni.stateTimer =
-                oni.tier === 'Lua Inferior' || oni.tier === 'Lua Superior' ? 0.44 : 0.66;
-              oni.stateDuration = oni.stateTimer;
+            if (!isOnlineMode || !oni.isOnlineShared) {
+              if (oni.hp <= 0) {
+                handleOniReachedZeroHp(oni, true);
+              } else if (oni.combatState !== 'posture_broken') {
+                oni.combatState = 'stagger';
+                oni.stateTimer =
+                  oni.tier === 'Lua Inferior' || oni.tier === 'Lua Superior' ? 0.44 : 0.66;
+                oni.stateDuration = oni.stateTimer;
+              }
             }
+          }
+          if (isOnlineMode && onlineClient && waterWaveImpactOni) {
+            onlineClient.sendVfx({
+              kind: 'impact_burst',
+              x: waterWaveImpactOni.group.position.x,
+              y: waterWaveImpactOni.group.position.y + 1.15,
+              z: waterWaveImpactOni.group.position.z,
+              yaw: slayer.root.rotation.y,
+              style: WATER_BREATHING_NAME,
+              heavy: Boolean(wsk.form.isUltimate),
+            });
+          }
+
+          if (isOnlineMode && onlineClient) {
+            checkPvpAttackHits(
+              px,
+              pz,
+              wsk.dashDirX,
+              wsk.dashDirZ,
+              wsk.form.rangeMeters,
+              perHitDmg,
+              Boolean(wsk.form.isUltimate),
+              WATER_BREATHING_NAME,
+              wsk.form.index,
+              Boolean(wsk.form.isAoe360)
+            );
           }
 
           // Check Casa da Água Dummy hits during Water Skills
@@ -20246,6 +22440,11 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
         }
       }
 
+      // Capture true world velocity BEFORE animateSlayerRig overwrites slayer.prevWorldPos!
+      const safeVelDt = Math.max(0.001, dt);
+      const localTrueVx = (slayer.root.position.x - slayer.prevWorldPos.x) / safeVelDt;
+      const localTrueVz = (slayer.root.position.z - slayer.prevWorldPos.z) / safeVelDt;
+
       animateSlayerRig(slayer, {
         dt,
         elapsed,
@@ -20287,24 +22486,41 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
       });
       slayer.updateLanternLighting(simplifiedLightingOn ? false : isNight, elapsed);
 
-      // --- ONLINE MULTIPLAYER STATE BROADCAST & REMOTE AVATAR SIMULATION ---
+      // --- ONLINE MULTIPLAYER STATE BROADCAST, SNAPSHOT INTERPOLATION, REMOTE TRAILS & P2P COLLISION ---
       if (isOnlineMode && onlineClient) {
+        remoteVfxTokens = Math.min(32, remoteVfxTokens + dt * 48);
+
         let localOnlineAction: OnlineActionState = 'idle';
-        if (isPlayerDead) {
+        if (isLocalKnockedOut) {
+          localOnlineAction = 'knocked_out';
+        } else if (isPlayerDead) {
           localOnlineAction = 'dead';
+        } else if (combatAction === 'guard_break') {
+          localOnlineAction = 'guard_break';
+        } else if (combatAction === 'hit_stagger') {
+          localOnlineAction = 'hit_stagger';
+        } else if (combatAction === 'execute_finisher') {
+          localOnlineAction = 'execute_finisher';
+        } else if (combatAction === 'riposte') {
+          localOnlineAction = 'riposte';
         } else if (combatAction === 'heavy_attack') {
           localOnlineAction = 'heavy_attack';
-        } else if (
-          combatAction === 'light_attack' ||
-          combatAction === 'running_attack' ||
-          combatAction === 'jump_attack' ||
-          combatAction === 'guard_counter'
-        ) {
+        } else if (combatAction === 'running_attack') {
+          localOnlineAction = 'running_attack';
+        } else if (combatAction === 'jump_attack') {
+          localOnlineAction = 'jump_attack';
+        } else if (combatAction === 'guard_counter') {
+          localOnlineAction = 'guard_counter';
+        } else if (combatAction === 'parry') {
+          localOnlineAction = 'parry';
+        } else if (combatAction === 'light_attack') {
           localOnlineAction = 'attack';
         } else if (combatAction === 'roll') {
           localOnlineAction = 'roll';
         } else if (isGuarding && combatAction === 'idle') {
           localOnlineAction = 'guard';
+        } else if (exerciseTimer > 0) {
+          localOnlineAction = 'exercise';
         } else if (isBreathingHolding) {
           localOnlineAction = 'breathing';
         } else if (!isGrounded) {
@@ -20315,15 +22531,31 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
           localOnlineAction = 'walk';
         }
 
-        const safeDt = Math.max(0.001, dt);
+        let localSkillStyle: OnlineSkillStyleKey | null = null;
+        let localSkillForm = 0;
+        let localSkillProg = 0;
+        if (activeThunderSkill) {
+          localSkillStyle = 'thunder';
+          localSkillForm = activeThunderSkill.form.index;
+          localSkillProg = Math.round(activeThunderProg * 100);
+        } else if (activeFlameSkill) {
+          localSkillStyle = 'flame';
+          localSkillForm = activeFlameSkill.form.index;
+          localSkillProg = Math.round(activeFlameProg * 100);
+        } else if (activeWaterSkill) {
+          localSkillStyle = 'water';
+          localSkillForm = activeWaterSkill.form.index;
+          localSkillProg = Math.round(activeWaterProg * 100);
+        }
+
         onlineClient.sendState({
           x: slayer.root.position.x,
           y: slayer.root.position.y,
           z: slayer.root.position.z,
           yaw: slayer.root.rotation.y,
-          vx: (slayer.root.position.x - slayer.prevWorldPos.x) / safeDt,
+          vx: localTrueVx,
           vy: playerVelY,
-          vz: (slayer.root.position.z - slayer.prevWorldPos.z) / safeDt,
+          vz: localTrueVz,
           forwardSpeed: currentHorizSpeed,
           isGrounded,
           isSprinting: effectiveSprinting && currentHorizSpeed > 0.5,
@@ -20332,75 +22564,349 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
           isKatanaSheathed: slayer.isKatanaSheathed,
           actionState: localOnlineAction,
           comboStep,
+          hp: hpRef.current,
+          maxHp: maxHpRef.current,
+          ...(localSkillStyle && localSkillForm > 0
+            ? {
+                skillStyle: localSkillStyle,
+                skillForm: localSkillForm,
+                skillProg: localSkillProg,
+              }
+            : {}),
         });
 
-        const posLerp = Math.min(1, dt * 11.5);
-        const yawLerp = Math.min(1, dt * 13.0);
-        remoteAvatars.forEach((av) => {
-          const dxSnap = av.targetX - av.rig.root.position.x;
-          const dySnap = av.targetY - av.rig.root.position.y;
-          const dzSnap = av.targetZ - av.rig.root.position.z;
-          const distSnapSq = dxSnap * dxSnap + dySnap * dySnap + dzSnap * dzSnap;
+        const nowServerTick = onlineClient.getEstimatedServerNowMs();
+        const renderServerTimeMs = adaptiveInterpClock.getRenderServerTimeMs(nowServerTick);
+        // Frame-rate independent exponential smoothing for 30/60/120/144 Hz consistency
+        const smoothCatchupAlpha = 1 - Math.exp(-22 * dt);
+        const smoothYawAlpha = 1 - Math.exp(-18 * dt);
 
-          if (distSnapSq > 400) {
-            av.rig.root.position.set(av.targetX, av.targetY, av.targetZ);
-          } else {
-            av.rig.root.position.x += dxSnap * posLerp;
-            av.rig.root.position.y += dySnap * posLerp;
-            av.rig.root.position.z += dzSnap * posLerp;
+        remoteAvatars.forEach((av) => {
+          const sampled = av.interpBuffer.sample(renderServerTimeMs, _remotePlayerSampleOut);
+          let sampleX = sampled ? _remotePlayerSampleOut.x : av.targetX;
+          let sampleY = sampled ? _remotePlayerSampleOut.y : av.targetY;
+          let sampleZ = sampled ? _remotePlayerSampleOut.z : av.targetZ;
+          const sampleYaw = sampled ? _remotePlayerSampleOut.yaw : av.targetYaw;
+          const sampleVx = sampled ? _remotePlayerSampleOut.vx : av.vx;
+          const sampleVy = sampled ? _remotePlayerSampleOut.vy : av.vy;
+          const sampleVz = sampled ? _remotePlayerSampleOut.vz : av.vz;
+          const sampleGrounded = sampled ? _remotePlayerSampleOut.isGrounded : av.isGrounded;
+          const sampleSpeed = sampled ? _remotePlayerSampleOut.forwardSpeed : av.forwardSpeed;
+          const snapped = sampled ? _remotePlayerSampleOut.snapped : false;
+
+          // Smoothly hug terrain height when grounded near ground, while preserving elevated bridges/houses/ruins
+          if (sampleGrounded) {
+            const terrainY = groundHeightAt(sampleX, sampleZ);
+            if (Math.abs(sampleY - terrainY) < 0.45) {
+              sampleY = terrainY;
+            }
           }
 
-          let yawDiff = av.targetYaw - av.rig.root.rotation.y;
-          while (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
-          while (yawDiff < -Math.PI) yawDiff += Math.PI * 2;
-          av.rig.root.rotation.y += yawDiff * yawLerp;
+          const distToCam = Math.hypot(
+            sampleX - slayer.root.position.x,
+            sampleZ - slayer.root.position.z
+          );
+          const isVisibleRange = distToCam < 185;
+          const justAppearedOrSnapped = !av.wasVisible || snapped;
+
+          if (justAppearedOrSnapped) {
+            av.rig.root.position.set(sampleX, sampleY, sampleZ);
+            av.rig.root.rotation.y = sampleYaw;
+            av.rig.prevWorldPos.set(sampleX, sampleY, sampleZ);
+            av.rig.prevWorldRotY = sampleYaw;
+            av.wasGrounded = sampleGrounded;
+            av.airMinVy = 0;
+          } else {
+            const dxErr = sampleX - av.rig.root.position.x;
+            const dyErr = sampleY - av.rig.root.position.y;
+            const dzErr = sampleZ - av.rig.root.position.z;
+            if (dxErr * dxErr + dyErr * dyErr + dzErr * dzErr > 324) {
+              av.rig.root.position.set(sampleX, sampleY, sampleZ);
+              av.rig.prevWorldPos.set(sampleX, sampleY, sampleZ);
+            } else {
+              av.rig.root.position.x += dxErr * smoothCatchupAlpha;
+              av.rig.root.position.y += dyErr * smoothCatchupAlpha;
+              av.rig.root.position.z += dzErr * smoothCatchupAlpha;
+            }
+            let yawDiff = sampleYaw - av.rig.root.rotation.y;
+            while (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
+            while (yawDiff < -Math.PI) yawDiff += Math.PI * 2;
+            av.rig.root.rotation.y += yawDiff * smoothYawAlpha;
+          }
 
           if (av.swingTimer > 0) av.swingTimer = Math.max(0, av.swingTimer - dt);
           if (av.rollTimer > 0) av.rollTimer = Math.max(0, av.rollTimer - dt);
+          if (av.guardRecoilTimer > 0) av.guardRecoilTimer = Math.max(0, av.guardRecoilTimer - dt);
+          if (av.skidCooldown > 0) av.skidCooldown = Math.max(0, av.skidCooldown - dt);
+          if (av.actionState === 'exercise') {
+            av.exerciseTimer += dt;
+          } else {
+            av.exerciseTimer = 0;
+          }
 
-          const distToCam = Math.hypot(
-            av.rig.root.position.x - slayer.root.position.x,
-            av.rig.root.position.z - slayer.root.position.z
-          );
-          const isVisibleRange = distToCam < 190;
           av.rig.root.visible = isVisibleRange;
+          av.wasVisible = isVisibleRange;
           if (!isVisibleRange) return;
+
+          // Keep full animation smoothness for visible remote players (maximum visual fidelity)
+          av.animFrameTick += 1;
 
           let remoteCombatState: SlayerCombatActionState = 'idle';
           let remoteActionProg = 0;
-          if (av.actionState === 'dead') {
+          if (
+            av.actionState === 'dead' ||
+            av.actionState === 'knocked_out' ||
+            av.knockedOutUntilMs > nowServerTick
+          ) {
             remoteCombatState = 'dead';
             remoteActionProg = 1;
           } else if (av.swingTimer > 0) {
-            remoteCombatState =
-              av.actionState === 'heavy_attack' ? 'heavy_attack' : 'light_attack';
+            if (av.actionState === 'guard_break') remoteCombatState = 'guard_break';
+            else if (av.actionState === 'hit_stagger') remoteCombatState = 'hit_stagger';
+            else if (av.actionState === 'execute_finisher') remoteCombatState = 'execute_finisher';
+            else if (av.actionState === 'heavy_attack') remoteCombatState = 'heavy_attack';
+            else if (av.actionState === 'running_attack') remoteCombatState = 'running_attack';
+            else if (av.actionState === 'jump_attack') remoteCombatState = 'jump_attack';
+            else if (av.actionState === 'guard_counter') remoteCombatState = 'guard_counter';
+            else if (av.actionState === 'parry') remoteCombatState = 'parry';
+            else if (av.actionState === 'riposte') remoteCombatState = 'riposte';
+            else remoteCombatState = 'light_attack';
             remoteActionProg = 1 - av.swingTimer / Math.max(0.05, av.swingDuration);
           } else if (av.rollTimer > 0) {
             remoteCombatState = 'roll';
-            remoteActionProg = 1 - av.rollTimer / 0.48;
+            remoteActionProg = 1 - av.rollTimer / Math.max(0.05, av.rollDuration);
           } else if (av.isGuarding) {
             remoteCombatState = 'guard';
           }
 
+          const isRemotePoiseActive =
+            (remoteCombatState === 'heavy_attack' && remoteActionProg >= 0.12 && remoteActionProg <= 0.82) ||
+            (remoteCombatState === 'guard_counter' && remoteActionProg >= 0.1 && remoteActionProg <= 0.78) ||
+            (remoteCombatState === 'jump_attack' && remoteActionProg >= 0.14 && remoteActionProg <= 0.8) ||
+            (remoteCombatState === 'running_attack' && remoteActionProg >= 0.18 && remoteActionProg <= 0.68) ||
+            (remoteCombatState === 'light_attack' &&
+              av.comboStep === 4 &&
+              remoteActionProg >= 0.24 &&
+              remoteActionProg <= 0.68);
+
+          // Project interpolated world velocity & roll direction into avatar's local forward/right axes
+          const avFwdX = Math.sin(av.rig.root.rotation.y);
+          const avFwdZ = Math.cos(av.rig.root.rotation.y);
+          const avRightX = Math.cos(av.rig.root.rotation.y);
+          const avRightZ = -Math.sin(av.rig.root.rotation.y);
+          const horizVelMag = Math.hypot(sampleVx, sampleVz);
+          let remoteStrafeX = 0;
+          let remoteStrafeZ = 1;
+          if (horizVelMag > 0.25) {
+            const invMag = 1 / horizVelMag;
+            remoteStrafeX = (sampleVx * avRightX + sampleVz * avRightZ) * invMag;
+            remoteStrafeZ = (sampleVx * avFwdX + sampleVz * avFwdZ) * invMag;
+          }
+          const remoteRollLocalX = av.rollDirX * avRightX + av.rollDirZ * avRightZ;
+          const remoteRollLocalZ = av.rollDirX * avFwdX + av.rollDirZ * avFwdZ;
+
+          const rThunderProfile =
+            av.skillStyle === 'thunder' && av.skillForm > 0
+              ? thunderFormProfileByIdx.get(av.skillForm) ?? null
+              : null;
+          const rFlameProfile =
+            av.skillStyle === 'flame' && av.skillForm > 0
+              ? flameFormProfileByIdx.get(av.skillForm) ?? null
+              : null;
+          const rWaterProfile =
+            av.skillStyle === 'water' && av.skillForm > 0
+              ? waterFormProfileByIdx.get(av.skillForm) ?? null
+              : null;
+
           animateSlayerRig(av.rig, {
             dt,
             elapsed,
-            isMoving: av.forwardSpeed > 0.35 || av.actionState === 'walk' || av.actionState === 'run',
+            isMoving: sampleSpeed > 0.35 || av.actionState === 'walk' || av.actionState === 'run',
             isSprinting: av.isSprinting,
-            isGrounded: av.isGrounded,
+            isGrounded: sampleGrounded,
             isGuarding: av.isGuarding,
             swingTimer: av.swingTimer,
             swingDuration: av.swingDuration,
             comboStep: av.comboStep,
-            exerciseTimer: 0,
-            moveSpeed: av.forwardSpeed,
+            exerciseTimer: av.exerciseTimer,
+            moveSpeed: sampleSpeed,
             combatActionState: remoteCombatState,
             actionProgress: remoteActionProg,
+            rollLocalX: remoteRollLocalX,
+            rollLocalZ: remoteRollLocalZ,
+            isLockedOn: av.isGuarding,
+            useDirectionalLocomotion: true,
+            strafeLocalX: remoteStrafeX,
+            strafeLocalZ: remoteStrafeZ,
+            guardRecoilTimer: av.guardRecoilTimer,
             breathingStyle: av.profile.learnedBreathingStyle,
-            skipPhysics: !clothHairPhysOn || distToCam > 45,
+            isPoiseActive: isRemotePoiseActive,
+            thunderSkillProfile: rThunderProfile,
+            thunderSkillProgress: rThunderProfile ? av.skillProg : 0,
+            flameSkillProfile: rFlameProfile,
+            flameSkillProgress: rFlameProfile ? av.skillProg : 0,
+            waterSkillProfile: rWaterProfile,
+            waterSkillProgress: rWaterProfile ? av.skillProg : 0,
+            skipPhysics: justAppearedOrSnapped || !clothHairPhysOn || distToCam > 78,
             cameraQuaternion: camera.quaternion,
           });
-          av.rig.updateLanternLighting(simplifiedLightingOn ? false : isNight, elapsed);
+          if (distToCam < 80) {
+            av.rig.updateLanternLighting(simplifiedLightingOn ? false : isNight, elapsed);
+          }
+
+          // Zero-bandwidth client-derived movement particles (footsteps, sprint skid spray & heavy landing impact)
+          const moveVfxQuality = distToCam < 85 ? getAdaptiveParticleQuality(distToCam) : null;
+          if (!sampleGrounded) {
+            if (sampleVy < av.airMinVy) av.airMinVy = sampleVy;
+          } else {
+            if (!av.wasGrounded && av.airMinVy <= -3.4 && moveVfxQuality && !justAppearedOrSnapped) {
+              const landSurf = detectGroundSurfaceAt(
+                av.rig.root.position.x,
+                av.rig.root.position.z,
+                false
+              );
+              groundVfx.spawnLandingImpact(
+                av.rig.root.position.x,
+                av.rig.root.position.y,
+                av.rig.root.position.z,
+                Math.min(1.6, Math.abs(av.airMinVy) / 7.2),
+                landSurf,
+                wetness
+              );
+              if (distToCam < 22) soundEngine.playLandingImpact();
+            }
+            av.airMinVy = 0;
+
+            if (moveVfxQuality && sampleSpeed > 2.2 && remoteCombatState !== 'dead') {
+              const curDirX = horizVelMag > 0.25 ? sampleVx / horizVelMag : avFwdX;
+              const curDirZ = horizVelMag > 0.25 ? sampleVz / horizVelMag : avFwdZ;
+              const turnDot = curDirX * av.prevMoveDirX + curDirZ * av.prevMoveDirZ;
+              const curSurf = detectGroundSurfaceAt(
+                av.rig.root.position.x,
+                av.rig.root.position.z,
+                false
+              );
+              if (av.isSprinting && sampleSpeed > 5.0 && turnDot < 0.35 && av.skidCooldown <= 0) {
+                av.skidCooldown = 0.32;
+                groundVfx.spawnSkidSpray(
+                  av.rig.root.position.x,
+                  av.rig.root.position.y,
+                  av.rig.root.position.z,
+                  sampleVx,
+                  sampleVz,
+                  curSurf,
+                  wetness
+                );
+              }
+              av.strideDistAccum += sampleSpeed * dt;
+              const strideThreshold = av.isSprinting ? 0.96 : 1.52;
+              if (av.strideDistAccum >= strideThreshold) {
+                av.strideDistAccum = 0;
+                av.footSide = av.footSide === 1 ? -1 : 1;
+                groundVfx.spawnFootstepDust(
+                  av.rig.root.position.x,
+                  av.rig.root.position.y,
+                  av.rig.root.position.z,
+                  curDirX,
+                  curDirZ,
+                  sampleSpeed,
+                  av.isSprinting,
+                  av.footSide,
+                  curSurf,
+                  wetness
+                );
+              }
+              av.prevMoveDirX = curDirX;
+              av.prevMoveDirZ = curDirZ;
+            }
+          }
+          av.wasGrounded = sampleGrounded;
+
+          // Full-fidelity remote breathing mouth vapor puffs + elemental breathing charge aura wisps
+          if (
+            breathingVaporOn &&
+            av.isBreathing &&
+            remoteCombatState !== 'dead' &&
+            distToCam < 65
+          ) {
+            av.breathPuffAccum += dt;
+            const rInterval = lowParticles ? 0.11 : 0.065;
+            if (av.breathPuffAccum >= rInterval) {
+              av.breathPuffAccum = 0;
+              av.rig.breathSteamGroup.getWorldPosition(_remoteBreathMouth);
+              av.rig.headGroup.getWorldQuaternion(_remoteBreathQuat);
+              _remoteBreathFwd.set(0, 0.08, 1).applyQuaternion(_remoteBreathQuat).normalize();
+              const rStyle = av.profile.learnedBreathingStyle;
+              let rHex = 0xf6faff;
+              if (rStyle === WATER_BREATHING_NAME) rHex = 0xdff4ff;
+              else if (rStyle === FLAME_BREATHING_NAME) rHex = 0xfff3e0;
+              else if (rStyle === THUNDER_BREATHING_NAME) rHex = 0xfef9d7;
+
+              const p = worldBreathPuffs[worldBreathCursor];
+              worldBreathCursor = (worldBreathCursor + 1) % MAX_WORLD_BREATH_PUFFS;
+              p.active = true;
+              p.age = 0;
+              p.maxLife = 0.72 + Math.random() * 0.42;
+              const spreadX = (Math.random() - 0.5) * 0.12;
+              const spreadY = (Math.random() - 0.5) * 0.08;
+              const spreadZ = (Math.random() - 0.5) * 0.12;
+              p.sprite.position.set(
+                _remoteBreathMouth.x + _remoteBreathFwd.x * 0.05 + spreadX * 0.3,
+                _remoteBreathMouth.y + spreadY * 0.3,
+                _remoteBreathMouth.z + _remoteBreathFwd.z * 0.05 + spreadZ * 0.3
+              );
+              const fwdSpd = 0.65 + Math.random() * 0.5;
+              p.vx = _remoteBreathFwd.x * fwdSpd + spreadX * 1.8;
+              p.vy = 0.25 + Math.random() * 0.28;
+              p.vz = _remoteBreathFwd.z * fwdSpd + spreadZ * 1.8;
+              p.startScale = 0.13 + Math.random() * 0.05;
+              p.endScale = 0.4 + Math.random() * 0.18;
+              p.peakOpacity = 0.42 + Math.random() * 0.18;
+              p.spinSpeed = (Math.random() > 0.5 ? 1 : -1) * (0.5 + Math.random() * 0.7);
+              p.mat.color.setHex(rHex);
+              p.mat.rotation = Math.random() * Math.PI * 2;
+              p.mat.opacity = 0;
+              p.sprite.scale.set(p.startScale, p.startScale, 1);
+              p.sprite.visible = true;
+            }
+
+            // Rising style-matched elemental aura wisps around charging breathing slayers
+            const auraAccent = getRemoteBreathingAccentHex(av.profile.learnedBreathingStyle);
+            if (auraAccent !== null && distToCam < 52) {
+              av.auraSparkAccum += dt;
+              const auraInterval = lowParticles ? 0.22 : 0.13;
+              if (av.auraSparkAccum >= auraInterval) {
+                av.auraSparkAccum = 0;
+                const ang = Math.random() * Math.PI * 2;
+                const rad = 0.34 + Math.random() * 0.36;
+                const ap = worldBreathPuffs[worldBreathCursor];
+                worldBreathCursor = (worldBreathCursor + 1) % MAX_WORLD_BREATH_PUFFS;
+                ap.active = true;
+                ap.age = 0;
+                ap.maxLife = 0.58 + Math.random() * 0.3;
+                ap.sprite.position.set(
+                  av.rig.root.position.x + Math.cos(ang) * rad,
+                  av.rig.root.position.y + 0.18 + Math.random() * 0.65,
+                  av.rig.root.position.z + Math.sin(ang) * rad
+                );
+                ap.vx = Math.cos(ang) * 0.25;
+                ap.vy = 1.05 + Math.random() * 0.75;
+                ap.vz = Math.sin(ang) * 0.25;
+                ap.startScale = 0.12 + Math.random() * 0.06;
+                ap.endScale = 0.34 + Math.random() * 0.14;
+                ap.peakOpacity = 0.46 + Math.random() * 0.16;
+                ap.spinSpeed = (Math.random() > 0.5 ? 1 : -1) * 1.4;
+                ap.mat.color.setHex(auraAccent);
+                ap.mat.rotation = Math.random() * Math.PI * 2;
+                ap.mat.opacity = 0;
+                ap.sprite.scale.set(ap.startScale, ap.startScale, 1);
+                ap.sprite.visible = true;
+              }
+            }
+          } else {
+            av.breathPuffAccum = 0;
+            av.auraSparkAccum = 0;
+          }
 
           if (distToCam < 68) {
             av.nameplate.sprite.visible = true;
@@ -20411,8 +22917,149 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
           }
         });
 
+        // Step continuous elemental trails & ground kickup stages for remote dodge rolls & breathing forms
+        for (let ti = activeRemoteTrails.length - 1; ti >= 0; ti--) {
+          const tr = activeRemoteTrails[ti];
+          tr.elapsed += dt;
+          const av = remoteAvatars.get(tr.sourceId);
+          if (!av || !av.rig.root.visible || tr.elapsed >= tr.duration) {
+            activeRemoteTrails.splice(ti, 1);
+            continue;
+          }
+          const tp = Math.min(1, tr.elapsed / Math.max(0.08, tr.duration));
+          const distToCam = Math.hypot(
+            av.rig.root.position.x - slayer.root.position.x,
+            av.rig.root.position.z - slayer.root.position.z
+          );
+          const tq = getAdaptiveParticleQuality(distToCam);
+          if (!tq) continue;
+
+          tr.emitAccum += dt;
+          if (tr.kind === 'dodge_roll') {
+            if (tr.style === THUNDER_BREATHING_NAME && !tr.didDashBurst && tp >= 0.35) {
+              tr.didDashBurst = true;
+              groundVfx.spawnThunderRollGroundKickup(
+                av.rig.root.position.x,
+                av.rig.root.position.y,
+                av.rig.root.position.z,
+                tr.dirX,
+                tr.dirZ,
+                'dash',
+                detectGroundSurfaceAt(av.rig.root.position.x, av.rig.root.position.z, false),
+                wetness
+              );
+            }
+            if (!tr.didLandBurst && tp >= 0.8) {
+              tr.didLandBurst = true;
+              const landY = Math.max(
+                av.rig.root.position.y,
+                groundHeightAt(av.rig.root.position.x, av.rig.root.position.z)
+              );
+              if (tr.style === THUNDER_BREATHING_NAME) {
+                groundVfx.spawnThunderRollGroundKickup(
+                  av.rig.root.position.x,
+                  landY,
+                  av.rig.root.position.z,
+                  tr.dirX,
+                  tr.dirZ,
+                  'skid',
+                  detectGroundSurfaceAt(av.rig.root.position.x, av.rig.root.position.z, false),
+                  wetness
+                );
+              } else {
+                spawnRollDustBurst(
+                  av.rig.root.position.x,
+                  landY,
+                  av.rig.root.position.z,
+                  tr.dirX,
+                  tr.dirZ,
+                  tq === 'baixa' ? 4 : 7,
+                  'skid'
+                );
+              }
+            }
+
+            const cadence = tq === 'baixa' ? 0.08 : 0.048;
+            if (tr.emitAccum >= cadence && tp <= 0.85) {
+              tr.emitAccum = 0;
+              if (tr.style === THUNDER_BREATHING_NAME) {
+                thunderVfx.emitThunderTeleportTrail(
+                  av.rig.root.position,
+                  tr.dirX,
+                  tr.dirZ,
+                  tq,
+                  tr.prevPos
+                );
+              } else if (tr.style === FLAME_BREATHING_NAME) {
+                flameVfx.emitFlameDodgeTrail(
+                  av.rig.root.position,
+                  tr.dirX,
+                  tr.dirZ,
+                  tq,
+                  tr.prevPos
+                );
+              } else if (tr.style === WATER_BREATHING_NAME) {
+                waterVfx.emitWaterDodgeTrail(
+                  av.rig.root.position,
+                  tr.dirX,
+                  tr.dirZ,
+                  tq,
+                  tr.prevPos
+                );
+              }
+              tr.prevPos.copy(av.rig.root.position);
+            }
+          } else if (tr.kind === 'breathing_form') {
+            const cadence =
+              tr.style === WATER_BREATHING_NAME
+                ? tq === 'baixa'
+                  ? 0.13
+                  : 0.088
+                : tq === 'baixa'
+                ? 0.088
+                : 0.052;
+            if (tr.emitAccum >= cadence && tp >= 0.06 && tp <= 0.94) {
+              tr.emitAccum = 0;
+              const yaw = av.rig.root.rotation.y;
+              _remoteVfxFwd.set(Math.sin(yaw), 0, Math.cos(yaw));
+              _remoteVfxRight.set(Math.cos(yaw), 0, -Math.sin(yaw));
+              if (tr.style === FLAME_BREATHING_NAME) {
+                flameVfx.emitFlameSkillTrail(
+                  tr.formIndex,
+                  av.rig.root.position,
+                  _remoteVfxFwd,
+                  _remoteVfxRight,
+                  tp,
+                  tq
+                );
+              } else if (tr.style === WATER_BREATHING_NAME) {
+                waterVfx.emitWaterSkillTrail(
+                  tr.formIndex,
+                  av.rig.root.position,
+                  _remoteVfxFwd,
+                  _remoteVfxRight,
+                  tp,
+                  tq
+                );
+              } else if (tr.style === THUNDER_BREATHING_NAME) {
+                thunderVfx.emitThunderTeleportTrail(
+                  av.rig.root.position,
+                  _remoteVfxFwd.x,
+                  _remoteVfxFwd.z,
+                  tq,
+                  tr.prevPos
+                );
+              }
+              tr.prevPos.copy(av.rig.root.position);
+            }
+          }
+        }
+
+        // Smooth horizontal player-to-player physical collision AFTER fresh frame interpolation!
+        resolveRemotePlayerCollisions();
+
         onlineHudSyncAccum += dt;
-        if (onlineHudSyncAccum >= 0.65) {
+        if (onlineHudSyncAccum >= 0.72) {
           onlineHudSyncAccum = 0;
           rebuildOnlinePlayersHud();
         }
@@ -21927,6 +24574,108 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
         oni.attackCooldown = Math.max(0, oni.attackCooldown - dt);
         oni.hitFlashTimer = Math.max(0, oni.hitFlashTimer - dt);
 
+        // Authoritative Shared Online Oni Snapshot Interpolation & Co-op Combat
+        if (isOnlineMode && oni.isOnlineShared) {
+          if (oni.combatState === 'dying') {
+            oni.stateTimer -= dt;
+            animateOniRig(oni, dt, elapsed, false, 99);
+            if (oni.stateTimer <= 0) {
+              if (lockedOni === oni) lockedOni = null;
+              sharedOniById.delete(oni.id);
+              sharedOniInterpBuffers.delete(oni.id);
+              scene.remove(oni.group);
+              disposeOniEntity(oni);
+              activeOnis.splice(oi, 1);
+            }
+            continue;
+          }
+
+          const oxPrev = oni.group.position.x;
+          const ozPrev = oni.group.position.z;
+          const oniBuf = sharedOniInterpBuffers.get(oni.id);
+          const renderServerTimeMs = adaptiveInterpClock.getRenderServerTimeMs(
+            onlineClient ? onlineClient.getEstimatedServerNowMs() : Date.now()
+          );
+
+          if (oniBuf && oniBuf.sample(renderServerTimeMs, _remoteOniSampleOut)) {
+            if (_remoteOniSampleOut.snapped) {
+              oni.group.position.x = _remoteOniSampleOut.x;
+              oni.group.position.z = _remoteOniSampleOut.z;
+              oni.group.rotation.y = _remoteOniSampleOut.yaw;
+            } else {
+              const oniCatchup = Math.min(1, dt * 16.0);
+              oni.group.position.x += (_remoteOniSampleOut.x - oni.group.position.x) * oniCatchup;
+              oni.group.position.z += (_remoteOniSampleOut.z - oni.group.position.z) * oniCatchup;
+              let yDiff = _remoteOniSampleOut.yaw - oni.group.rotation.y;
+              while (yDiff > Math.PI) yDiff -= Math.PI * 2;
+              while (yDiff < -Math.PI) yDiff += Math.PI * 2;
+              oni.group.rotation.y += yDiff * Math.min(1, dt * 14.0);
+            }
+          } else {
+            const tx = oni.onlineTargetX ?? oni.group.position.x;
+            const tz = oni.onlineTargetZ ?? oni.group.position.z;
+            const oniLerp = Math.min(1, dt * 12.0);
+            oni.group.position.x += (tx - oni.group.position.x) * oniLerp;
+            oni.group.position.z += (tz - oni.group.position.z) * oniLerp;
+            if (typeof oni.onlineTargetYaw === 'number') {
+              let yDiff = oni.onlineTargetYaw - oni.group.rotation.y;
+              while (yDiff > Math.PI) yDiff -= Math.PI * 2;
+              while (yDiff < -Math.PI) yDiff += Math.PI * 2;
+              oni.group.rotation.y += yDiff * Math.min(1, dt * 12.0);
+            }
+          }
+          oni.group.position.y = groundHeightAt(oni.group.position.x, oni.group.position.z);
+
+          const movedDist = Math.hypot(oni.group.position.x - oxPrev, oni.group.position.z - ozPrev);
+          const distToLocal = Math.hypot(
+            slayer.root.position.x - oni.group.position.x,
+            slayer.root.position.z - oni.group.position.z
+          );
+
+          if (oni.combatState === 'strike' || oni.combatState === 'stagger') {
+            oni.stateTimer = Math.max(0, oni.stateTimer - dt);
+            if (
+              oni.combatState === 'strike' &&
+              !oni.attackHitApplied &&
+              oni.stateTimer < oni.stateDuration * 0.55
+            ) {
+              oni.attackHitApplied = true;
+              if (
+                distToLocal <= 3.3 &&
+                !isPlayerDead &&
+                !isLocalKnockedOut &&
+                ultimateInvulnTimer <= 0 &&
+                !isInsideSafeVillageZone(slayer.root.position.x, slayer.root.position.z)
+              ) {
+                const rawOniDmg = Math.max(10, Math.round(oni.attackPower * (isGuarding ? 0.28 : 0.85)));
+                hpRef.current = Math.max(0, hpRef.current - rawOniDmg);
+                ghostHpDelay = 0.35;
+                soundEngine.playOniHit(false);
+                cameraTrauma = Math.min(1, cameraTrauma + 0.24);
+                if (hpRef.current <= 0) {
+                  triggerPlayerDeath(oni.name, oni.tier, oni.powerLevel);
+                }
+              }
+            }
+            if (oni.stateTimer <= 0) {
+              oni.combatState = 'chase';
+            }
+          } else if (oni.combatState === 'downed' || oni.combatState === 'posture_broken') {
+            oni.stateTimer = Math.max(0, oni.stateTimer - dt);
+          }
+
+          animateOniRig(
+            oni,
+            dt,
+            elapsed,
+            movedDist > 0.012 &&
+              oni.combatState !== 'downed' &&
+              oni.combatState !== 'posture_broken',
+            distToLocal
+          );
+          continue;
+        }
+
         const isLowerMoonOni =
           oni.tier === 'Lua Inferior' || oni.tier === 'Lua Superior';
 
@@ -22887,6 +25636,17 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
 
                 if (isTimedParry) {
                   soundEngine.playParryClash();
+                  if (isOnlineMode && onlineClient) {
+                    onlineClient.sendVfx({
+                      kind: 'parry_flash',
+                      x: slayer.root.position.x,
+                      y: slayer.root.position.y,
+                      z: slayer.root.position.z,
+                      yaw: slayer.root.rotation.y,
+                      style: learnedBreathingRef.current || null,
+                      heavy: true,
+                    });
+                  }
                   hitstopTimer = 0.075;
                   cameraTrauma = Math.min(1, cameraTrauma + 0.35);
                   oni.posture = Math.min(oni.maxPosture, oni.posture + 44);
@@ -22931,6 +25691,16 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
 
                     if (broken) {
                       soundEngine.playGuardImpact(true);
+                      if (isOnlineMode && onlineClient) {
+                        onlineClient.sendVfx({
+                          kind: 'guard_block',
+                          x: slayer.root.position.x,
+                          y: slayer.root.position.y,
+                          z: slayer.root.position.z,
+                          yaw: slayer.root.rotation.y,
+                          heavy: true,
+                        });
+                      }
                       hitstopTimer = 0.06;
                       cameraTrauma = Math.min(1, cameraTrauma + 0.45);
                       isGuarding = false;
@@ -22955,6 +25725,16 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
                       }
                     } else {
                       soundEngine.playGuardImpact(false);
+                      if (isOnlineMode && onlineClient) {
+                        onlineClient.sendVfx({
+                          kind: 'guard_block',
+                          x: slayer.root.position.x,
+                          y: slayer.root.position.y,
+                          z: slayer.root.position.z,
+                          yaw: slayer.root.rotation.y,
+                          heavy: false,
+                        });
+                      }
                       guardRecoilTimer = 0.28;
                       guardCounterWindowTimer = 0.72;
                       cameraTrauma = Math.min(1, cameraTrauma + 0.18);
@@ -23661,6 +26441,9 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
       } else if (lastReticleVis) {
         lastReticleVis = false;
         lastReticlePosture = false;
+        setLockedOniReticleUI((prev) =>
+          prev.visible ? { visible: false, xPct: 50, yPct: 50, postureBroken: false } : prev
+        );
       }
 
       playTimeAccum += dt;
@@ -24172,6 +26955,71 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
         }
 
         const playerP = slayer.root.position;
+
+        // Lightweight personalized tutorial progress tracking (throttled at HUD sync rate, zero GC)
+        if (!hasCompletedTutorialRef.current && !wakeUpCutsceneRef.current.active) {
+          const tr = tutorialTrackerRef.current;
+          if (Number.isFinite(tr.lastX) && Number.isFinite(tr.lastZ)) {
+            const stepDist = Math.hypot(playerP.x - tr.lastX, playerP.z - tr.lastZ);
+            if (stepDist < 8) {
+              tr.movedDist += stepDist;
+              if (!tr.moved && tr.movedDist >= 1.8) {
+                tr.moved = true;
+                tr.dirty = true;
+              }
+            }
+          }
+          tr.lastX = playerP.x;
+          tr.lastZ = playerP.z;
+
+          if (Number.isFinite(tr.lastYaw) && Number.isFinite(tr.lastPitch)) {
+            let dyaw = Math.abs(cameraYaw - tr.lastYaw);
+            if (dyaw > Math.PI) dyaw = Math.abs(Math.PI * 2 - dyaw);
+            const dpitch = Math.abs(cameraPitch - tr.lastPitch);
+            tr.camTurnedRad += dyaw + dpitch;
+            if (!tr.cameraRotated && tr.camTurnedRad >= 0.35) {
+              tr.cameraRotated = true;
+              tr.dirty = true;
+            }
+          }
+          tr.lastYaw = cameraYaw;
+          tr.lastPitch = cameraPitch;
+
+          if (isSprinting && !tr.sprinted) {
+            tr.sprinted = true;
+            tr.dirty = true;
+          }
+          if (isGuarding && !tr.guarded) {
+            tr.guarded = true;
+            tr.dirty = true;
+          }
+          if (isBreathingHolding && !tr.breathed) {
+            tr.breathSec += hudSyncInterval;
+            if (tr.breathSec >= 0.35) {
+              tr.breathed = true;
+              tr.dirty = true;
+            }
+          }
+
+          const saburoDist = Math.round(Math.hypot(playerP.x - 5.6, playerP.z - 4.2));
+          if (tr.dirty || Math.abs(saburoDist - tr.lastPublishedSaburoDist) >= 2) {
+            tr.dirty = false;
+            tr.lastPublishedSaburoDist = saburoDist;
+            setTutorialProgress({
+              moved: tr.moved,
+              cameraRotated: tr.cameraRotated,
+              sprinted: tr.sprinted,
+              jumped: tr.jumped,
+              rolled: tr.rolled,
+              attacked: tr.attacked,
+              guarded: tr.guarded,
+              breathed: tr.breathed,
+              completedFirstQuest: tr.completedFirstQuest,
+              saburoDistanceMeters: saburoDist,
+            });
+          }
+        }
+
         const nearQuestNpc = questGiverNpcs.find((npc) => playerP.distanceTo(npc.pos) < 3.6);
         const nearClothingRack = findNearestClothingRack(
           playerP.x,
@@ -24916,6 +27764,11 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
       onlineClientRef.current = null;
       remoteAvatars.forEach((av) => disposeRemoteAvatar(av));
       remoteAvatars.clear();
+      sharedOniById.clear();
+      sharedOniInterpBuffers.clear();
+      activeRemoteTrails.length = 0;
+      playedDeathVfxIds.clear();
+      harvestableTreeById.clear();
       flushPendingStats();
       cancelAnimationFrame(frameId);
       clearTimeout(frameId);
@@ -25166,6 +28019,8 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
       }
       raikoRuinCavern.dispose();
       emmeiRuinCavern.dispose();
+      scene.remove(slayer.root);
+      disposeSlayerCharacter(slayer);
       renderer.dispose();
       if (domEl.parentNode) {
         domEl.parentNode.removeChild(domEl);
@@ -25721,6 +28576,49 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
       transform: `translate(-50%, -50%) scale(${scale})`,
     };
   };
+
+  const handleOnlineSendChat = useCallback((text: string) => {
+    onlineClientRef.current?.sendChat(text);
+  }, []);
+  const handleOnlineCreateParty = useCallback(() => {
+    onlineClientRef.current?.createParty();
+  }, []);
+  const handleOnlineInviteParty = useCallback((targetId: string) => {
+    onlineClientRef.current?.inviteToParty(targetId);
+  }, []);
+  const handleOnlineRespondPartyInvite = useCallback((inviteId: string, accept: boolean) => {
+    onlineClientRef.current?.respondPartyInvite(inviteId, accept);
+    setOnlinePendingInvite(null);
+  }, []);
+  const handleOnlineLeaveParty = useCallback(() => {
+    onlineClientRef.current?.leaveParty();
+  }, []);
+  const handleOnlineKickPartyMember = useCallback((targetId: string) => {
+    onlineClientRef.current?.kickFromParty(targetId);
+  }, []);
+  const handleOnlineReconnect = useCallback(() => {
+    onlineClientRef.current?.reconnectNow();
+  }, []);
+  const startHudDragRef = useRef(startHudDrag);
+  startHudDragRef.current = startHudDrag;
+  const enterInWorldHudEditRef = useRef(enterInWorldHudEdit);
+  enterInWorldHudEditRef.current = enterInWorldHudEdit;
+  const handleOnlineStartHudDrag = useCallback((e: React.PointerEvent) => {
+    startHudDragRef.current('online_panel', e);
+  }, []);
+  const handleOnlineEnterHudEdit = useCallback(() => {
+    enterInWorldHudEditRef.current('online_panel');
+  }, []);
+
+  const onlinePanelEl = layout.online_panel || DEFAULT_MOBILE_HUD_LAYOUT.online_panel;
+  const onlinePanelHudStyle = useMemo<React.CSSProperties>(() => {
+    const scale = Number(((onlinePanelEl?.scale || 1) * hudScale).toFixed(2));
+    return {
+      left: `${onlinePanelEl.xPercent}%`,
+      top: `${onlinePanelEl.yPercent}%`,
+      transform: `translate(-50%, -50%) scale(${scale})`,
+    };
+  }, [onlinePanelEl.xPercent, onlinePanelEl.yPercent, onlinePanelEl.scale, hudScale]);
 
   const quickSlots = [
     {
@@ -26483,6 +29381,17 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
                 className="woodblock-btn px-2.5 py-1 bg-[#C5A059] text-[#121316] text-[10px] font-extrabold cursor-pointer whitespace-nowrap"
               >
                 Editor HUD (Janela)
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setIsTopOptionsOpen(false);
+                  setIsWorldGuideModalOpen(true);
+                }}
+                className="woodblock-btn px-2.5 py-1 bg-[#1B263B] hover:bg-[#2a3b59] text-[#C5A059] text-[10px] font-extrabold cursor-pointer whitespace-nowrap"
+              >
+                Guia do Jogo
               </button>
 
               <button
@@ -33489,7 +36398,7 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
             >
               {/* PAINEL COMPACTO E RECOLHÍVEL DE COMANDOS & TECLAS (EXCLUSIVO PC) */}
               {!isWakeUpCutsceneActive && (
-                <div className="bg-[#121316]/90 backdrop-blur-sm border border-[#C5A059]/70 shadow-[0_6px_18px_rgba(0,0,0,0.72)] text-[#E6DCC8] max-w-[332px]">
+                <div className="bg-[#121316]/94 border border-[#C5A059]/70 shadow-[0_6px_18px_rgba(0,0,0,0.72)] text-[#E6DCC8] max-w-[332px]">
                   <div className="flex items-center justify-between gap-3 px-2.5 py-1 border-b border-[#C5A059]/30 bg-[#1B263B]/75">
                     <span className="text-[10px] font-black tracking-wider uppercase text-[#FDE68A] flex items-center gap-1.5">
                       <span aria-hidden="true">⌨</span>
@@ -34594,36 +37503,80 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
         state={slayerCorpsState}
       />
 
-      {isOnlineMode && (() => {
-        const onlineLayoutEl =
-          layout.online_panel || DEFAULT_MOBILE_HUD_LAYOUT.online_panel;
-        return (
-          <OnlineServerPanel
-            status={onlineStatus}
-            statusDetail={onlineStatusDetail}
-            serverName={onlineServerName}
-            gameVersion={onlineServerVersion}
-            onlineCount={onlineCount}
-            maxPlayers={onlineMaxPlayers}
-            players={onlinePlayersHud}
-            messages={onlineChatMessages}
-            onSendChat={(text) => {
-              onlineClientRef.current?.sendChat(text);
-            }}
-            onReturnToHub={onReturnToHub}
-            hudStyle={getPosStyle('online_panel')}
-            xPercent={onlineLayoutEl.xPercent}
-            yPercent={onlineLayoutEl.yPercent}
-            isHiddenByModal={Boolean(
-              fittingGarment || isWakeUpCutsceneActive || hasOpenModalRef.current
-            )}
-            isEditingHud={isEditingHudInWorld}
-            isSelectedInEdit={selectedEditHudId === 'online_panel'}
-            onStartHudDrag={(e) => startHudDrag('online_panel', e)}
-            onEnterHudEdit={() => enterInWorldHudEdit('online_panel')}
-          />
-        );
-      })()}
+      {isOnlineMode && (
+        <OnlineServerPanel
+          status={onlineStatus}
+          statusDetail={onlineStatusDetail}
+          serverName={onlineServerName}
+          gameVersion={onlineServerVersion}
+          onlineCount={onlineCount}
+          maxPlayers={onlineMaxPlayers}
+          selfId={onlineSelfId}
+          players={onlinePlayersHud}
+          parties={onlineParties}
+          pendingInvite={onlinePendingInvite}
+          inSafeZone={onlineInSafeZone}
+          knockoutRemainingSec={onlineKnockoutSec}
+          messages={onlineChatMessages}
+          onSendChat={handleOnlineSendChat}
+          onCreateParty={handleOnlineCreateParty}
+          onInviteParty={handleOnlineInviteParty}
+          onRespondPartyInvite={handleOnlineRespondPartyInvite}
+          onLeaveParty={handleOnlineLeaveParty}
+          onKickPartyMember={handleOnlineKickPartyMember}
+          onReconnect={handleOnlineReconnect}
+          onReturnToHub={onReturnToHub}
+          hudStyle={onlinePanelHudStyle}
+          xPercent={onlinePanelEl.xPercent}
+          yPercent={onlinePanelEl.yPercent}
+          isHiddenByModal={Boolean(
+            fittingGarment || isWakeUpCutsceneActive || hasOpenModalRef.current
+          )}
+          isEditingHud={isEditingHudInWorld}
+          isSelectedInEdit={selectedEditHudId === 'online_panel'}
+          onStartHudDrag={handleOnlineStartHudDrag}
+          onEnterHudEdit={handleOnlineEnterHudEdit}
+        />
+      )}
+
+      <InteractiveTutorialOverlay
+        playerName={playerName}
+        isMobileHudEnabled={settings.mobileHudEnabled}
+        isWakeUpCutsceneActive={isWakeUpCutsceneActive}
+        hasCompletedTutorial={hasCompletedTutorial}
+        activeQuest={activeQuest}
+        progress={tutorialProgress}
+        onSetMobileHudEnabled={(enabled) =>
+          onUpdateSettings((prev) => ({
+            ...prev,
+            mobileHudEnabled: enabled,
+          }))
+        }
+        onCompleteOrSkipTutorial={(skipped) => {
+          onSetHasCompletedTutorial?.(true);
+          setCombatBanner(
+            skipped
+              ? 'Tutorial pulado. Você pode reativá-lo ou ler o Guia do Jogo a qualquer momento.'
+              : 'Tutorial concluído! Boa caçada na Era Taishō.'
+          );
+        }}
+        onOpenGuide={() => setIsWorldGuideModalOpen(true)}
+      />
+
+      {isWorldGuideModalOpen && (
+        <GameGuideView
+          isModal
+          isMobileMode={settings.mobileHudEnabled}
+          hasCompletedTutorial={hasCompletedTutorial}
+          onRestartTutorial={() => {
+            resetTutorialTracker();
+            onSetHasCompletedTutorial?.(false);
+            setIsWorldGuideModalOpen(false);
+            setCombatBanner('Tutorial Interativo reiniciado!');
+          }}
+          onClose={() => setIsWorldGuideModalOpen(false)}
+        />
+      )}
 
       <WorldLoadingScreen
         visible={worldLoadState.visible}

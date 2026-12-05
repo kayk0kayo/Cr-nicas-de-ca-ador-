@@ -3293,12 +3293,13 @@ export function createBreathingSlashTrailTexture(
       ctx.restore();
     });
   } else if (style === 'water_waves') {
-    strokeDemonSlayerOutline('#082f49', 12);
+    // Bold jet-black Kimetsu no Yaiba sumi-e ink silhouette outline
+    strokeDemonSlayerOutline('#050911', 15);
     traceDenseSlashSilhouette(3);
     const arcGrad = ctx.createLinearGradient(0, 0, W, 0);
-    arcGrad.addColorStop(0.0, '#0284c7');
-    arcGrad.addColorStop(0.45, '#0ea5e9');
-    arcGrad.addColorStop(0.8, '#38bdf8');
+    arcGrad.addColorStop(0.0, '#082f49');
+    arcGrad.addColorStop(0.35, '#0284c7');
+    arcGrad.addColorStop(0.75, '#06b6d4');
     arcGrad.addColorStop(1.0, '#e0f2fe');
     ctx.fillStyle = arcGrad;
     ctx.fill();
@@ -3306,37 +3307,60 @@ export function createBreathingSlashTrailTexture(
     ctx.save();
     traceDenseSlashSilhouette(4);
     ctx.clip();
-    for (let w = 0; w < 5; w++) {
-      const baseX = 72 + w * 92;
-      ctx.strokeStyle = 'rgba(7, 89, 133, 0.85)';
-      ctx.lineWidth = 6.5;
-      ctx.beginPath();
-      ctx.moveTo(baseX - 68, 178);
-      ctx.bezierCurveTo(baseX - 18, 92, baseX + 36, 48, baseX + 64, 96);
-      ctx.stroke();
 
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.96)';
-      ctx.lineWidth = 5.0;
+    // High-contrast layered Ukiyo-e water stripes (cyan / pure white / Prussian blue) with black ink dividers
+    const drawRibbonStripe = (yTop: number, yBot: number, col: string) => {
+      ctx.fillStyle = col;
       ctx.beginPath();
-      ctx.moveTo(baseX - 64, 170);
-      ctx.bezierCurveTo(baseX - 14, 84, baseX + 34, 44, baseX + 58, 88);
+      ctx.moveTo(16, yTop + 26);
+      ctx.bezierCurveTo(180, yTop - 6, 350, yTop + 10, W + 4, yTop);
+      ctx.lineTo(W + 4, yBot);
+      ctx.bezierCurveTo(350, yBot + 10, 180, yBot - 6, 16, yBot + 22);
+      ctx.closePath();
+      ctx.fill();
+    };
+    drawRibbonStripe(22, 62, '#22d3ee');
+    drawRibbonStripe(58, 90, '#ffffff');
+    drawRibbonStripe(90, 130, '#075985');
+    drawRibbonStripe(128, 168, '#06b6d4');
+    drawRibbonStripe(166, 196, '#f0f9ff');
+
+    // Crisp jet-black sumi-e divider curves between bands
+    ctx.strokeStyle = '#050911';
+    ctx.lineCap = 'round';
+    const inkBands = [60, 92, 130, 168];
+    for (let i = 0; i < inkBands.length; i++) {
+      const y = inkBands[i];
+      ctx.lineWidth = i % 2 === 0 ? 5.2 : 4.2;
+      ctx.beginPath();
+      ctx.moveTo(42 + i * 24, y + 18);
+      ctx.bezierCurveTo(190, y - 8, 355, y + 10, W + 2, y);
       ctx.stroke();
     }
-    ctx.fillStyle = '#ffffff';
-    for (let d = 0; d < 16; d++) {
+
+    // Curling white Hokusai seafoam crests with crisp black outlines along outer edge
+    for (let w = 0; w < 4; w++) {
+      const cx = 132 + w * 104;
+      const cy = 34 + (w % 2) * 8;
       ctx.beginPath();
-      ctx.arc(64 + d * 28, 30 + Math.sin(d * 1.4) * 16, 4 + (d % 3) * 1.8, 0, Math.PI * 2);
+      ctx.arc(cx, cy, 18, 0, Math.PI * 2);
+      ctx.arc(cx + 16, cy + 4, 13, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffffff';
       ctx.fill();
+      ctx.lineWidth = 4.2;
+      ctx.strokeStyle = '#050911';
+      ctx.stroke();
     }
     ctx.restore();
   } else if (style === 'flame_tongues' || style === 'sun_halo') {
     const isSun = style === 'sun_halo';
-    strokeDemonSlayerOutline(isSun ? '#450a0a' : '#431407', 12);
+    // Bold charred jet-black sumi-e ink outline for unmistakable anime contrast
+    strokeDemonSlayerOutline('#0a0404', 15);
     traceDenseSlashSilhouette(3);
     const arcGrad = ctx.createLinearGradient(0, 0, W, 0);
-    arcGrad.addColorStop(0.0, isSun ? '#be123c' : '#c2410c');
-    arcGrad.addColorStop(0.45, isSun ? '#e11d48' : '#ea580c');
-    arcGrad.addColorStop(0.8, '#f97316');
+    arcGrad.addColorStop(0.0, isSun ? '#9f1239' : '#991b1b');
+    arcGrad.addColorStop(0.38, isSun ? '#e11d48' : '#dc2626');
+    arcGrad.addColorStop(0.76, '#f97316');
     arcGrad.addColorStop(1.0, '#fef08a');
     ctx.fillStyle = arcGrad;
     ctx.fill();
@@ -3344,34 +3368,59 @@ export function createBreathingSlashTrailTexture(
     ctx.save();
     traceDenseSlashSilhouette(4);
     ctx.clip();
-    for (let f = 0; f < 6; f++) {
-      const fx = 68 + f * 74;
-      ctx.fillStyle = isSun ? '#fef9c3' : '#fde047';
+
+    // Layered Ukiyo-e blazing fire ribbons separated by crisp charred sumi-e strokes
+    const drawFireStripe = (yTop: number, yBot: number, col: string) => {
+      ctx.fillStyle = col;
       ctx.beginPath();
-      ctx.moveTo(fx - 48, 172);
-      ctx.quadraticCurveTo(fx - 10, 92, fx + 36, 36);
-      ctx.quadraticCurveTo(fx + 6, 108, fx - 24, 188);
+      ctx.moveTo(16, yTop + 24);
+      ctx.bezierCurveTo(175, yTop - 10, 345, yTop + 12, W + 4, yTop);
+      ctx.lineTo(W + 4, yBot);
+      ctx.bezierCurveTo(345, yBot + 12, 175, yBot - 10, 16, yBot + 20);
       ctx.closePath();
       ctx.fill();
-      ctx.strokeStyle = 'rgba(127, 29, 29, 0.72)';
-      ctx.lineWidth = 3.5;
+    };
+    drawFireStripe(24, 72, '#f97316');
+    drawFireStripe(68, 118, '#facc15');
+    drawFireStripe(94, 132, '#fffbeb');
+    drawFireStripe(132, 176, '#ea580c');
+    drawFireStripe(174, 214, '#991b1b');
+
+    for (let f = 0; f < 5; f++) {
+      const fx = 90 + f * 88;
+      ctx.fillStyle = isSun ? '#fef9c3' : '#fde047';
+      ctx.beginPath();
+      ctx.moveTo(fx - 46, 168);
+      ctx.quadraticCurveTo(fx - 8, 86, fx + 38, 32);
+      ctx.quadraticCurveTo(fx + 10, 106, fx - 20, 186);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#0a0404';
+      ctx.lineWidth = 4.6;
       ctx.stroke();
     }
     if (isSun) {
       ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 4.5;
+      ctx.lineWidth = 4.8;
       [150, 290, 420].forEach((cx) => {
         ctx.beginPath();
         ctx.arc(cx, 78, 28, 0.3, Math.PI * 1.45);
         ctx.stroke();
       });
     }
-    ctx.fillStyle = '#fffbeb';
-    for (let s = 0; s < 14; s++) {
-      ctx.beginPath();
-      ctx.arc(72 + s * 32, 42 + ((s * 43) % 130), 3.0 + (s % 2) * 1.8, 0, Math.PI * 2);
-      ctx.fill();
-    }
+    // Crisp dark ink flame dividers
+    ctx.strokeStyle = '#0a0404';
+    ctx.lineCap = 'round';
+    ctx.lineWidth = 4.8;
+    ctx.beginPath();
+    ctx.moveTo(64, 86);
+    ctx.bezierCurveTo(210, 62, 360, 80, W, 68);
+    ctx.stroke();
+    ctx.lineWidth = 4.4;
+    ctx.beginPath();
+    ctx.moveTo(112, 152);
+    ctx.bezierCurveTo(240, 132, 375, 146, W, 138);
+    ctx.stroke();
     ctx.restore();
   } else if (style === 'thunder_bolts') {
     // Bold Ufotable / Demon Slayer ink-black outer silhouette outline

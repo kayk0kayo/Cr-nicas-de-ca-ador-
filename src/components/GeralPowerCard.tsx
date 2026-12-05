@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { OVERALL_RANK_TIERS, OverallPowerSummary } from '../types/game';
 
 interface GeralPowerCardProps {
@@ -6,9 +6,12 @@ interface GeralPowerCardProps {
   compact?: boolean;
 }
 
-export const GeralPowerCard: React.FC<GeralPowerCardProps> = ({ summary, compact = false }) => {
+export const GeralPowerCard: React.FC<GeralPowerCardProps> = React.memo(({ summary, compact = false }) => {
   const [showAllTiers, setShowAllTiers] = useState(false);
-  const maxPillarPower = Math.max(1, ...summary.pillars.map((p) => p.power));
+  const maxPillarPower = useMemo(
+    () => Math.max(1, ...summary.pillars.map((p) => p.power)),
+    [summary.pillars]
+  );
 
   return (
     <div
@@ -137,7 +140,7 @@ export const GeralPowerCard: React.FC<GeralPowerCardProps> = ({ summary, compact
           <button
             type="button"
             onClick={() => setShowAllTiers((v) => !v)}
-            className="px-1.5 py-0.5 bg-[#121316] border border-[#C5A059]/70 text-[#E6DCC8] hover:border-[#C5A059] cursor-pointer"
+            className="px-1.5 py-0.5 bg-[#121316] border border-[#C5A059]/70 text-[#E6DCC8] hover:border-[#C5A059] cursor-pointer focus-visible:outline-2 focus-visible:outline-[#C5A059] focus-visible:outline-offset-1"
           >
             {showAllTiers ? 'Ocultar Graus' : `Ver Graus (${OVERALL_RANK_TIERS.length})`}
           </button>
@@ -179,5 +182,5 @@ export const GeralPowerCard: React.FC<GeralPowerCardProps> = ({ summary, compact
       )}
     </div>
   );
-};
+});
 

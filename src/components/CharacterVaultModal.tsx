@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   Check,
   Copy,
@@ -66,7 +66,7 @@ function formatTimeShort(ts: number | null): string {
   }
 }
 
-export const CharacterVaultModal: React.FC<CharacterVaultModalProps> = ({
+export const CharacterVaultModal: React.FC<CharacterVaultModalProps> = React.memo(({
   isOpen,
   initialTab = 'characters',
   vault,
@@ -111,6 +111,17 @@ export const CharacterVaultModal: React.FC<CharacterVaultModalProps> = ({
     onClose,
     isOpen,
   });
+
+  const characterSummaries = useMemo(
+    () =>
+      new Map(
+        vault.characters.map((char) => [
+          char.id,
+          computeOverallPowerSummary(char.attributes, char.learnedBreathingStyle),
+        ])
+      ),
+    [vault.characters]
+  );
 
   if (!isOpen) return null;
 
@@ -226,7 +237,7 @@ export const CharacterVaultModal: React.FC<CharacterVaultModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Fechar"
-            className="woodblock-btn p-1.5 bg-[#8B1E24] hover:bg-[#a6262d] text-[#E6DCC8] cursor-pointer shrink-0"
+            className="woodblock-btn p-1.5 bg-[#8B1E24] hover:bg-[#a6262d] text-[#E6DCC8] cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-[#C5A059] focus-visible:outline-offset-1"
           >
             <X className="w-4 h-4" />
           </button>
@@ -350,10 +361,9 @@ export const CharacterVaultModal: React.FC<CharacterVaultModalProps> = ({
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 {vault.characters.map((char, idx) => {
                   const isActive = char.id === activeCharacter?.id;
-                  const summary = computeOverallPowerSummary(
-                    char.attributes,
-                    char.learnedBreathingStyle
-                  );
+                  const summary =
+                    characterSummaries.get(char.id) ||
+                    computeOverallPowerSummary(char.attributes, char.learnedBreathingStyle);
                   const charBackups = vault.backups[char.id]?.length || 0;
                   const weaponsCount = Math.max(0, char.ownedWeapons.filter((w) => w !== 'none').length);
                   const isConfirmingDel = confirmDeleteId === char.id;
@@ -870,4 +880,4 @@ export const CharacterVaultModal: React.FC<CharacterVaultModalProps> = ({
       </div>
     </ManagedWindowPortal>
   );
-};
+});

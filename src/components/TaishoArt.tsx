@@ -13,7 +13,7 @@ import { ProceduralKatanaSvg } from './ProceduralKatanaSvg';
 export const TaishoWisteriaSprig: React.FC<{
   className?: string;
   flipX?: boolean;
-}> = ({ className = 'w-20 h-20', flipX = false }) => (
+}> = React.memo(({ className = 'w-20 h-20', flipX = false }) => (
   <svg
     viewBox="0 0 100 100"
     className={className}
@@ -79,7 +79,7 @@ export const TaishoWisteriaSprig: React.FC<{
       strokeWidth="1.4"
     />
   </svg>
-);
+));
 
 /* ============================================================================
    2. PROTAGONIST PORTRAIT (Retrato em Laca Carmesim + Padrão Asanoha)
@@ -87,7 +87,7 @@ export const TaishoWisteriaSprig: React.FC<{
 export const TaishoProtagonistPortrait: React.FC<{
   appearance: CharacterAppearance;
   sizeClass?: string;
-}> = ({ appearance, sizeClass = 'w-16 h-16' }) => {
+}> = React.memo(({ appearance, sizeClass = 'w-16 h-16' }) => {
   const cloth =
     VILLAGER_CLOTHING_STYLES.find((c) => c.id === appearance.clothingStyle) ||
     VILLAGER_CLOTHING_STYLES[0];
@@ -274,7 +274,7 @@ export const TaishoProtagonistPortrait: React.FC<{
       <div className="pointer-events-none absolute bottom-0 right-0 w-2.5 h-2.5 border-b-2 border-r-2 border-[#8B1E24]" />
     </div>
   );
-};
+});
 
 /* ============================================================================
    3. ONI BOSS / TARGET PORTRAIT (Retrato Ukiyō-e do Oni)
@@ -282,7 +282,7 @@ export const TaishoProtagonistPortrait: React.FC<{
 export const TaishoOniPortrait: React.FC<{
   tier: 'Menor' | 'Rastreador' | 'Lua Inferior';
   sizeClass?: string;
-}> = ({ tier, sizeClass = 'w-12 h-12' }) => {
+}> = React.memo(({ tier, sizeClass = 'w-12 h-12' }) => {
   const skinColor =
     tier === 'Lua Inferior' ? '#8E6BBF' : tier === 'Rastreador' ? '#8B1E24' : '#6D2429';
   const eyeGlow = tier === 'Lua Inferior' ? '#C5A059' : '#E6DCC8';
@@ -343,7 +343,7 @@ export const TaishoOniPortrait: React.FC<{
       </svg>
     </div>
   );
-};
+});
 
 /* ============================================================================
    4. HAND-DRAWN WASHI INVENTORY ITEM ICONS (SVG Cel-Shaded)
@@ -363,7 +363,7 @@ export const TaishoItemIcon: React.FC<{
   className?: string;
   primaryColor?: string;
   secondaryColor?: string;
-}> = ({ type, className = 'w-8 h-8', primaryColor = '#232836', secondaryColor = '#C5A059' }) => {
+}> = React.memo(({ type, className = 'w-8 h-8', primaryColor = '#232836', secondaryColor = '#C5A059' }) => {
   if (type === 'oni_horn') {
     return (
       <svg viewBox="0 0 64 64" className={className}>
@@ -660,7 +660,7 @@ export const TaishoItemIcon: React.FC<{
 
   const fallbackSpec = getKatanaProceduralSpec('katana_steel')!;
   return <ProceduralKatanaSvg spec={fallbackSpec} variant="icon" className={className} />;
-};
+});
 
 /* ============================================================================
    5. BREATHING GAUGE WITH CRIMSON WAVE / FLAME UKIYŌ-E MOTIF
@@ -668,7 +668,7 @@ export const TaishoItemIcon: React.FC<{
 export const TaishoBreathingGauge: React.FC<{
   percent: number;
   isHolding: boolean;
-}> = ({ percent, isHolding }) => {
+}> = React.memo(({ percent, isHolding }) => {
   const clamped = Math.max(0, Math.min(100, percent));
 
   return (
@@ -711,7 +711,7 @@ export const TaishoBreathingGauge: React.FC<{
       </div>
     </div>
   );
-};
+});
 
 /* ============================================================================
    6. BREATHING TECHNIQUE RADIAL WHEEL (Genérico por Estilo Desperto)
@@ -733,7 +733,7 @@ export const TaishoBreathingWheel: React.FC<{
   breathPercent: number;
   onSelectAndTrigger: (form: BreathingFormInfo) => void;
   size?: number;
-}> = ({
+}> = React.memo(({
   forms,
   styleTitle = 'ESTILO',
   styleBadge = '呼',
@@ -899,4 +899,4 @@ export const TaishoBreathingWheel: React.FC<{
       </svg>
     </div>
   );
-};
+});

@@ -18,6 +18,11 @@ import {
 } from '../types/game';
 import { getRuinRankMeta } from './raikoRuinSystem';
 import {
+  createThunderBladeAuraGroup,
+  getCachedThunderBladeAuraTexture,
+  updateThunderBladeAuraGroup,
+} from './thunderBladeAuraVfx';
+import {
   buildBraidedHangingTailGeo,
   buildEllipticalBraidedRingGeo,
   CLOTHING_STORE_HAORIS,
@@ -2009,48 +2014,6 @@ function getAbyssBlackAuraTexture(): THREE.CanvasTexture {
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.needsUpdate = true;
   cachedAbyssBlackAuraTex = tex;
-  return tex;
-}
-
-let cachedThunderBladeAuraTex: THREE.CanvasTexture | null = null;
-function getThunderBladeAuraTexture(): THREE.CanvasTexture {
-  if (cachedThunderBladeAuraTex) return cachedThunderBladeAuraTex;
-  const w = 128;
-  const h = 256;
-  const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
-  const ctx = canvas.getContext('2d')!;
-  ctx.clearRect(0, 0, w, h);
-
-  // Electric cyan/gold jagged lightning arcs around blade
-  const bolts = [
-    { col: '#38bdf8', width: 5, seed: 0.4 },
-    { col: '#facc15', width: 4, seed: 1.9 },
-    { col: '#fef08a', width: 2.5, seed: 3.1 },
-  ];
-  bolts.forEach((b) => {
-    ctx.beginPath();
-    let curX = 64;
-    ctx.moveTo(curX, 246);
-    for (let step = 1; step <= 14; step++) {
-      const y = 246 - step * 16;
-      curX = 64 + Math.sin(step * 2.7 + b.seed) * 28 + Math.cos(step * 4.3 + b.seed) * 10;
-      ctx.lineTo(curX, y);
-    }
-    ctx.shadowColor = b.col;
-    ctx.shadowBlur = 10;
-    ctx.strokeStyle = b.col;
-    ctx.lineWidth = b.width;
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'miter';
-    ctx.stroke();
-  });
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.needsUpdate = true;
-  cachedThunderBladeAuraTex = tex;
   return tex;
 }
 
@@ -5642,54 +5605,8 @@ export function buildSlayerCharacter(
       depthWrite: false,
     });
 
-    // 1. Thunder Aura: loose jagged cyan/gold electric spirals + orbiting contoured spark shards
-    katanaThunderAuraGroup = new THREE.Group();
-    katanaThunderAuraGroup.position.set(0.025, 0.68, 0);
-    const thunderGoldMat = new THREE.MeshBasicMaterial({
-      color: 0xfde047,
-      transparent: true,
-      opacity: 0.88,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-    });
-    const thunderCyanMat = new THREE.MeshBasicMaterial({
-      color: 0x38bdf8,
-      transparent: true,
-      opacity: 0.82,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-    });
-    const thunderWispMat = new THREE.MeshBasicMaterial({
-      map: getThunderBladeAuraTexture(),
-      transparent: true,
-      opacity: 0.9,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-    });
-    [0, Math.PI].forEach((ph, si) => {
-      const curve = buildLooseHelixStream(2.4, 0.088, 0.068, ph, 0.016);
-      const inkTube = new THREE.Mesh(new THREE.TubeGeometry(curve, 32, 0.0095, 5, false), sumiInkContourMat);
-      const coreTube = new THREE.Mesh(
-        new THREE.TubeGeometry(curve, 32, 0.0062, 5, false),
-        si === 0 ? thunderGoldMat : thunderCyanMat
-      );
-      katanaThunderAuraGroup!.add(inkTube, coreTube);
-    });
-    const thunderWispGeo = new THREE.PlaneGeometry(0.11, 0.28);
-    for (let wi = 0; wi < 8; wi++) {
-      const ang = (wi / 8) * Math.PI * 2;
-      const rad = 0.092 + (wi % 3) * 0.018;
-      const wisp = new THREE.Mesh(thunderWispGeo, thunderWispMat);
-      wisp.position.set(Math.cos(ang) * rad, -0.44 + (wi / 7) * 0.98, Math.sin(ang) * rad);
-      // Tangential orientation strictly outside the blade cylinder (never slicing across!)
-      wisp.rotation.y = -ang + Math.PI * 0.5;
-      wisp.rotation.z = (wi % 2 === 0 ? 1 : -1) * 0.22;
-      wisp.userData.baseY = wisp.position.y;
-      wisp.userData.baseRad = rad;
-      wisp.userData.baseAng = ang;
-      katanaThunderAuraGroup.add(wisp);
-    }
+    // 1. Thunder Aura: dense full-bodied crackling energy vortex sheath + thick helical ribbons + live 3D electric arcs
+    katanaThunderAuraGroup = createThunderBladeAuraGroup();
     katanaThunderAuraGroup.visible = false;
     katanaGroup.add(katanaThunderAuraGroup);
 
@@ -6261,8 +6178,9 @@ export function buildSlayerCharacter(
       const bladeThunderBoltMat = new THREE.MeshBasicMaterial({
         color: 0xffffff,
         transparent: true,
-        opacity: 0.96,
+        opacity: 0.98,
         depthWrite: false,
+        blending: THREE.AdditiveBlending,
         toneMapped: false,
       });
       bladeThunderArcInstMesh = new THREE.InstancedMesh(
@@ -6642,7 +6560,7 @@ export function buildSlayerCharacter(
               hasPrevRibbonSample && ribbonCount > 0
                 ? Math.min(4, Math.max(1, Math.ceil(_ribbonPrevTip.distanceTo(_ribbonTip) / 0.18)))
                 : 1;
-            const arcsPerSubStep = isHeavyKatanaBurst ? 5 : comboStep === 3 || comboStep === 4 ? 4 : 3;
+            const arcsPerSubStep = isHeavyKatanaBurst ? 6 : comboStep === 3 || comboStep === 4 ? 5 : 4;
             for (let si = 1; si <= subSteps; si++) {
               const sFrac = si / subSteps;
               if (hasPrevRibbonSample && ribbonCount > 0) {
@@ -6655,7 +6573,7 @@ export function buildSlayerCharacter(
               for (let a = 0; a < arcsPerSubStep; a++) {
                 const bladeFrac = 0.14 + Math.random() * 0.88;
                 _pSpawnPos.lerpVectors(_pSampleBase, _pSampleTip, bladeFrac);
-                const arcLen = (0.42 + Math.random() * 0.72) * (isHeavyKatanaBurst ? 1.35 : 1.0);
+                const arcLen = (0.46 + Math.random() * 0.78) * (isHeavyKatanaBurst ? 1.35 : 1.0);
                 const dirChoice = Math.random();
                 const rx = (Math.random() - 0.5) * 1.15;
                 const ry = (Math.random() - 0.35) * 0.95;
@@ -6678,16 +6596,18 @@ export function buildSlayerCharacter(
                 const by = _pSpawnPos.y + (dirY / dLen) * arcLen;
                 const bz = _pSpawnPos.z + (dirZ / dLen) * arcLen;
 
-                const leapSpd = (1.6 + Math.random() * 2.8) * emitBoost;
+                const leapSpd = (1.7 + Math.random() * 2.9) * emitBoost;
                 const colRoll = Math.random();
                 const boltCol =
-                  colRoll < 0.44
+                  colRoll < 0.34
                     ? 0xfde047
+                    : colRoll < 0.54
+                    ? 0xfef9c3
                     : colRoll < 0.78
-                    ? 0x38bdf8
-                    : colRoll < 0.92
-                    ? 0xffffff
-                    : 0x090b12;
+                    ? 0x7dd3fc
+                    : colRoll < 0.9
+                    ? 0xbae6fd
+                    : 0xffffff;
                 spawnBladeThunderArc(
                   _pSpawnPos.x,
                   _pSpawnPos.y,
@@ -6699,27 +6619,28 @@ export function buildSlayerCharacter(
                   (dirY / dLen) * leapSpd + 0.45,
                   (dirZ / dLen) * leapSpd,
                   (isHeavyKatanaBurst ? 0.34 : 0.25) + Math.random() * 0.16,
-                  0.11 + Math.random() * 0.12,
-                  (0.8 + Math.random() * 0.75) * (isHeavyKatanaBurst ? 1.25 : 1.0),
+                  0.13 + Math.random() * 0.14,
+                  (0.85 + Math.random() * 0.78) * (isHeavyKatanaBurst ? 1.25 : 1.0),
                   boltCol
                 );
               }
             }
-            // Electric crackling 3D sparks snapping off the blade edge
-            const edgeSparkCount = isHeavyKatanaBurst ? 8 : 5;
+            // Electric crackling 3D sparks snapping off the blade edge (yellow + light sky-blue -> intense white)
+            const edgeSparkCount = isHeavyKatanaBurst ? 9 : 6;
             for (let st = 0; st < edgeSparkCount; st++) {
               const tipFrac = 0.25 + Math.random() * 0.85;
               _pSpawnPos.copy(_ribbonBase).addScaledVector(_pBladeVec, bladeLen * tipFrac);
               const streakSpd = (3.8 + Math.random() * 3.8) * emitBoost;
               const outPush = 1.4 + Math.random() * 2.2;
+              const sparkRoll = Math.random();
               const sparkCol =
-                Math.random() < 0.48
+                sparkRoll < 0.34
                   ? 0xfde047
-                  : Math.random() < 0.82
-                  ? 0x38bdf8
-                  : Math.random() < 0.93
-                  ? 0xffffff
-                  : 0x090b12;
+                  : sparkRoll < 0.56
+                  ? 0xfef9c3
+                  : sparkRoll < 0.8
+                  ? 0x7dd3fc
+                  : 0xffffff;
               spawnSlashParticle(
                 slashStreakPool,
                 true,
@@ -7129,16 +7050,14 @@ export function buildSlayerCharacter(
               }
               _pBoltPerp2.crossVectors(_pBoltVec, _pBoltPerp1).normalize();
 
-              // High-frequency crackle color flicker per arc tick
-              const flickerHash = Math.sin(arc.seed * 3.1 + crackleTick * 19.7);
+              // High-frequency crackle color flicker pulling electric yellow & light-blue into intense white
+              const flickerHash = Math.sin(arc.seed * 3.1 + crackleTick * 21.7);
               const activeBoltColor =
-                arc.colorHex === 0x090b12
-                  ? 0x090b12
-                  : flickerHash > 0.65
+                flickerHash > 0.38
                   ? 0xffffff
-                  : flickerHash < -0.55
-                  ? arc.colorHex === 0xfde047
-                    ? 0x38bdf8
+                  : flickerHash < -0.52
+                  ? arc.colorHex === 0xfde047 || arc.colorHex === 0xfef9c3
+                    ? 0x7dd3fc
                     : 0xfde047
                   : arc.colorHex;
               _pCoreColor.setHex(activeBoltColor);
@@ -7764,7 +7683,17 @@ export function buildSlayerCharacter(
     slashMat.color.set(spec.slashTrailColorHex);
 
     const activeAura = spec.bladeAura;
-    if (katanaThunderAuraGroup) katanaThunderAuraGroup.visible = activeAura === 'thunder';
+    if (katanaThunderAuraGroup) {
+      katanaThunderAuraGroup.visible = activeAura === 'thunder';
+      if (activeAura === 'thunder') {
+        const lenScale = Math.max(0.8, Math.min(1.25, spec.bladeLength / 1.35));
+        katanaThunderAuraGroup.scale.set(1, lenScale, 1);
+        katanaThunderAuraGroup.position.set(0.024, 0.064 + spec.bladeLength * 0.48, 0);
+        // Subtle electric golden-amber resonance on the steel inside the dense thunder vortex
+        bladeMat.emissive.setHex(0xd97706);
+        bladeMat.emissiveIntensity = 0.28;
+      }
+    }
     if (katanaFlameAuraGroup) katanaFlameAuraGroup.visible = activeAura === 'flame_taisho';
     if (katanaWaterAuraGroup) katanaWaterAuraGroup.visible = activeAura === 'water_contour';
     if (katanaBlackAuraGroup) katanaBlackAuraGroup.visible = activeAura === 'abyss_black';
@@ -8819,6 +8748,18 @@ export function animateSlayerRig(
         ? Math.sin(THREE.MathUtils.clamp((actionProgress - 0.1) / 0.9, 0, 1) * Math.PI) * 1.45
         : Math.sin(THREE.MathUtils.clamp(actionProgress, 0, 1) * Math.PI)
       : 0;
+  const attackProgForCloth = THREE.MathUtils.clamp(
+    actionProgress || 1 - swingTimer / Math.max(0.2, swingDuration),
+    0,
+    1
+  );
+  // Cloth/haori whips dynamically at the slash release peak (not during wind-up), keeping combos smooth and stable
+  const attackSlashPeak =
+    resolvedState === 'light_attack'
+      ? attackProgForCloth >= 0.18 && attackProgForCloth <= 0.68
+        ? Math.sin(((attackProgForCloth - 0.18) / 0.5) * Math.PI)
+        : 0
+      : Math.sin(attackProgForCloth * Math.PI);
   const slashSpinImpulse =
     resolvedState === 'roll'
       ? isThunderTeleportRoll || isFlameDashRoll || isWaterDashRoll
@@ -8826,15 +8767,18 @@ export function animateSlayerRig(
         : 9.2 * rollWhipBell
       : isAttackState
       ? (comboStep === 2
-          ? -4.6
-          : resolvedState === 'heavy_attack' || resolvedState === 'guard_counter'
-          ? 6.2
-          : resolvedState === 'running_attack'
+          ? -5.0
+          : comboStep === 3
           ? 5.8
-          : 4.4) *
-        Math.sin(Math.min(1, Math.max(0, actionProgress || 1 - swingTimer / Math.max(0.2, swingDuration))) * Math.PI)
+          : comboStep === 4
+          ? -5.4
+          : resolvedState === 'heavy_attack' || resolvedState === 'guard_counter'
+          ? 6.0
+          : resolvedState === 'running_attack'
+          ? 5.6
+          : 4.8) * attackSlashPeak
       : 0;
-  const totalAngularVel = angularVelY + slashSpinImpulse;
+  const totalAngularVel = THREE.MathUtils.clamp(angularVelY + slashSpinImpulse, -11.5, 11.5);
 
   const isKatanaDash = isMoving && isSprinting && isGrounded && hasBladeInHand && resolvedState !== 'roll';
 
@@ -8866,13 +8810,17 @@ export function animateSlayerRig(
       ? Math.cos(rig.gaitPhase) * (isSprinting ? (isKatanaDash ? 0.105 : 0.085) : 0.045)
       : 0;
 
-    // Attack & Roll wind-whip impulse for dramatic Demon Slayer haori/hair trailing
+    // Attack & Roll wind-whip impulse for dramatic Demon Slayer haori/hair trailing (synced to blade release!)
     const slashPhase =
-      swingTimer > 0 ? Math.sin((1 - swingTimer / Math.max(0.2, swingDuration)) * Math.PI) : 0;
+      resolvedState === 'light_attack'
+        ? attackSlashPeak
+        : swingTimer > 0
+        ? Math.sin((1 - swingTimer / Math.max(0.2, swingDuration)) * Math.PI)
+        : 0;
     const slashWindPitch =
-      slashPhase * (comboStep === 4 ? 0.28 : 0.18) + rollWhipBell * 0.34;
+      slashPhase * (comboStep === 4 ? 0.3 : comboStep === 3 ? 0.24 : 0.19) + rollWhipBell * 0.34;
     const slashWindRoll =
-      slashPhase * (comboStep === 2 ? 0.22 : -0.2) + rollWhipBell * 0.26;
+      slashPhase * (comboStep === 2 || comboStep === 4 ? 0.24 : -0.22) + rollWhipBell * 0.26;
 
     // Current leg & head angles for real-time body/limb anti-clipping collision resolution
     const leftLegX = rig.leftHipPivot.rotation.x;
@@ -8920,7 +8868,7 @@ export function animateSlayerRig(
       forwardSpeed,
       verticalVel,
       slashImpulse: slashSpinImpulse,
-      slashSideSign: comboStep === 2 ? -1 : 1,
+      slashSideSign: comboStep === 2 || comboStep === 4 ? -1 : 1,
       rollBurst: rollWhipBell,
       auraUpdraft,
       pelvisRotX: rig.pelvisPivot.rotation.x,
@@ -9741,90 +9689,240 @@ export function animateSlayerRig(
       dt
     );
   } else if (isAttackCommitment) {
-    // Grounded Samurai Combat Footwork: Deep Coiled Heavy Weight-Shift & Explosive Hip-Whip Lunge
+    // Grounded Demon Slayer Kenjutsu Footwork:
+    // Contained Wind-up Coil -> Explosive Forward Step-Lunge & Hip-Whip -> Poised Zanshin Stance
     const ap = THREE.MathUtils.clamp(
       actionProgress || 1 - swingTimer / Math.max(0.2, swingDuration),
       0,
       1
     );
-    const lungeCurve = Math.sin(Math.min(1, ap * 1.15) * Math.PI);
     const isHeavyAtk = resolvedState === 'heavy_attack';
+    const isLightAtk = resolvedState === 'light_attack';
     const isHeavyOrRiposte =
       isHeavyAtk || resolvedState === 'riposte' || resolvedState === 'guard_counter';
-    const windupBack = isHeavyAtk && ap < 0.40 ? Math.sin((ap / 0.40) * Math.PI * 0.5) : 0;
-    const cleaveSnap = isHeavyAtk && ap >= 0.40 ? Math.min(1, (ap - 0.40) / 0.25) : 0;
-    const heavySnapEase = cleaveSnap > 0 ? Math.pow(cleaveSnap, 0.46) : 0;
     const stepModLeg = ((comboStep - 1) % 4) + 1;
-    const targetPelvisYaw =
-      isHeavyAtk
-        ? ap < 0.40
-          ? THREE.MathUtils.lerp(0.18, 0.56, ap / 0.40)
-          : ap < 0.66
-          ? THREE.MathUtils.lerp(0.56, -0.78, heavySnapEase)
-          : THREE.MathUtils.lerp(-0.78, -0.18, (ap - 0.66) / 0.34)
-        : resolvedState === 'light_attack'
-        ? stepModLeg === 1
-          ? THREE.MathUtils.lerp(0.22, -0.34, Math.min(1, ap * 1.7))
-          : stepModLeg === 2
-          ? THREE.MathUtils.lerp(-0.34, 0.34, Math.min(1, ap * 1.7))
-          : stepModLeg === 3
-          ? THREE.MathUtils.lerp(0.36, -0.28, Math.min(1, ap * 1.65))
-          : THREE.MathUtils.lerp(0.1, -0.18, Math.min(1, ap * 1.5))
-        : -0.38 * lungeCurve;
-    const crouchDrop =
-      isHeavyAtk
-        ? ap < 0.40
-          ? 0.045 * windupBack
-          : 0.175 * Math.sin(Math.min(1, (ap - 0.36) / 0.56) * Math.PI)
-        : resolvedState === 'light_attack' && stepModLeg === 3 && ap < 0.32
-        ? 0.08 * (1 - ap / 0.32)
-        : 0;
 
-    rig.pelvisPivot.position.x = damp(rig.pelvisPivot.position.x, 0, 16, dt);
-    rig.pelvisPivot.position.y = damp(
-      rig.pelvisPivot.position.y,
-      0.76 -
-        lungeCurve * (isHeavyAtk ? 0.08 : isHeavyOrRiposte ? 0.13 : 0.065) -
-        crouchDrop,
-      isHeavyAtk ? 22 : 16,
-      dt
-    );
-    rig.pelvisPivot.rotation.y = damp(rig.pelvisPivot.rotation.y, targetPelvisYaw, isHeavyAtk ? 26 : 18, dt);
-    rig.pelvisPivot.rotation.z = damp(
-      rig.pelvisPivot.rotation.z,
-      isHeavyAtk ? (ap < 0.40 ? 0.09 * windupBack : -0.11 * Math.sin(heavySnapEase * Math.PI * 0.5)) : 0,
-      18,
-      dt
-    );
-    rig.leftHipPivot.rotation.z = damp(rig.leftHipPivot.rotation.z, isHeavyAtk ? -0.16 : -0.09, 16, dt);
-    rig.rightHipPivot.rotation.z = damp(rig.rightHipPivot.rotation.z, isHeavyAtk ? 0.16 : 0.09, 16, dt);
-    // Right foot forward deep samurai stance during heavy cleave
-    rig.leftHipPivot.rotation.x = damp(
-      rig.leftHipPivot.rotation.x,
-      0.28 + lungeCurve * (isHeavyAtk ? 0.44 : isHeavyOrRiposte ? 0.30 : 0.16),
-      18,
-      dt
-    );
-    rig.rightHipPivot.rotation.x = damp(
-      rig.rightHipPivot.rotation.x,
-      -0.42 - lungeCurve * (isHeavyAtk ? 0.56 : isHeavyOrRiposte ? 0.38 : 0.2),
-      18,
-      dt
-    );
-    rig.leftKneePivot.rotation.x = damp(
-      rig.leftKneePivot.rotation.x,
-      0.44 + crouchDrop * (isHeavyAtk ? 3.1 : 2.2),
-      18,
-      dt
-    );
-    rig.rightKneePivot.rotation.x = damp(
-      rig.rightKneePivot.rotation.x,
-      0.62 + lungeCurve * (isHeavyAtk ? 0.58 : isHeavyOrRiposte ? 0.44 : 0.24) + crouchDrop * 2.1,
-      18,
-      dt
-    );
-    rig.leftAnklePivot.rotation.x = damp(rig.leftAnklePivot.rotation.x, isHeavyAtk ? -0.28 : -0.18, 16, dt);
-    rig.rightAnklePivot.rotation.x = damp(rig.rightAnklePivot.rotation.x, isHeavyAtk ? -0.32 : -0.22, 16, dt);
+    if (isLightAtk) {
+      // Distinct swordsman footwork, stance depth, and hip pivot for each of the 4 combo steps!
+      const smoothCurve = (a: number, b: number, x: number) =>
+        THREE.MathUtils.smoothstep(x, a, b);
+      let targetPelvisY = 0.74;
+      let targetPelvisYaw = 0;
+      let targetPelvisRoll = 0;
+      let targetLeftHipX = 0.24;
+      let targetRightHipX = -0.36;
+      let targetLeftKneeX = 0.44;
+      let targetRightKneeX = 0.56;
+      let stanceSpread = 0.11;
+
+      if (stepModLeg === 1) {
+        // 1. KESA-GIRI: Tight upright gather -> explosive right-foot lunge & right-to-left hip snap
+        if (ap < 0.23) {
+          const u = smoothCurve(0, 0.23, ap);
+          targetPelvisY = THREE.MathUtils.lerp(0.76, 0.725, u);
+          targetPelvisYaw = THREE.MathUtils.lerp(0.08, 0.34, u);
+          targetPelvisRoll = 0.05 * u;
+          targetLeftHipX = THREE.MathUtils.lerp(0.18, 0.26, u);
+          targetRightHipX = THREE.MathUtils.lerp(-0.24, -0.32, u);
+          targetLeftKneeX = THREE.MathUtils.lerp(0.36, 0.52, u);
+          targetRightKneeX = THREE.MathUtils.lerp(0.42, 0.56, u);
+        } else if (ap < 0.55) {
+          const u = Math.pow((ap - 0.23) / 0.32, 0.48);
+          targetPelvisY = THREE.MathUtils.lerp(0.725, 0.665, u);
+          targetPelvisYaw = THREE.MathUtils.lerp(0.34, -0.44, u);
+          targetPelvisRoll = THREE.MathUtils.lerp(0.05, -0.07, u);
+          targetLeftHipX = THREE.MathUtils.lerp(0.26, 0.42, u);
+          targetRightHipX = THREE.MathUtils.lerp(-0.32, -0.62, u);
+          targetLeftKneeX = THREE.MathUtils.lerp(0.52, 0.54, u);
+          targetRightKneeX = THREE.MathUtils.lerp(0.56, 0.82, u);
+          stanceSpread = 0.13;
+        } else {
+          const u = smoothCurve(0.66, 1.0, ap);
+          targetPelvisY = THREE.MathUtils.lerp(0.665, 0.75, u);
+          targetPelvisYaw = THREE.MathUtils.lerp(-0.44, -0.18, u);
+          targetPelvisRoll = THREE.MathUtils.lerp(-0.07, 0, u);
+          targetLeftHipX = THREE.MathUtils.lerp(0.42, 0.22, u);
+          targetRightHipX = THREE.MathUtils.lerp(-0.62, -0.34, u);
+          targetLeftKneeX = THREE.MathUtils.lerp(0.54, 0.42, u);
+          targetRightKneeX = THREE.MathUtils.lerp(0.82, 0.52, u);
+        }
+      } else if (stepModLeg === 2) {
+        // 2. GYAKU-KESA: Deep low left coil -> explosive left-foot cross-step & rising left-to-right hip unwind
+        if (ap < 0.21) {
+          const u = smoothCurve(0, 0.21, ap);
+          targetPelvisY = THREE.MathUtils.lerp(0.69, 0.66, u);
+          targetPelvisYaw = THREE.MathUtils.lerp(-0.3, -0.5, u);
+          targetPelvisRoll = THREE.MathUtils.lerp(-0.04, -0.08, u);
+          targetLeftHipX = THREE.MathUtils.lerp(0.2, -0.36, u);
+          targetRightHipX = THREE.MathUtils.lerp(-0.35, 0.28, u);
+          targetLeftKneeX = THREE.MathUtils.lerp(0.54, 0.76, u);
+          targetRightKneeX = THREE.MathUtils.lerp(0.58, 0.64, u);
+          stanceSpread = 0.13;
+        } else if (ap < 0.53) {
+          const u = Math.pow((ap - 0.21) / 0.32, 0.46);
+          targetPelvisY = THREE.MathUtils.lerp(0.66, 0.755, u);
+          targetPelvisYaw = THREE.MathUtils.lerp(-0.5, 0.48, u);
+          targetPelvisRoll = THREE.MathUtils.lerp(-0.08, 0.08, u);
+          targetLeftHipX = THREE.MathUtils.lerp(-0.36, -0.58, u);
+          targetRightHipX = THREE.MathUtils.lerp(0.28, 0.42, u);
+          targetLeftKneeX = THREE.MathUtils.lerp(0.76, 0.68, u);
+          targetRightKneeX = THREE.MathUtils.lerp(0.64, 0.46, u);
+          stanceSpread = 0.14;
+        } else {
+          const u = smoothCurve(0.64, 1.0, ap);
+          targetPelvisY = THREE.MathUtils.lerp(0.755, 0.75, u);
+          targetPelvisYaw = THREE.MathUtils.lerp(0.48, 0.18, u);
+          targetPelvisRoll = THREE.MathUtils.lerp(0.08, 0, u);
+          targetLeftHipX = THREE.MathUtils.lerp(-0.58, -0.24, u);
+          targetRightHipX = THREE.MathUtils.lerp(0.42, 0.22, u);
+          targetLeftKneeX = THREE.MathUtils.lerp(0.68, 0.46, u);
+          targetRightKneeX = THREE.MathUtils.lerp(0.46, 0.44, u);
+        }
+      } else if (stepModLeg === 3) {
+        // 3. SUIHEI-GIRI: Razor-low wide coil -> violent 115° hip-pivot horizontal sweep!
+        if (ap < 0.21) {
+          const u = smoothCurve(0, 0.21, ap);
+          targetPelvisY = THREE.MathUtils.lerp(0.72, 0.65, u);
+          targetPelvisYaw = THREE.MathUtils.lerp(0.28, 0.56, u);
+          targetPelvisRoll = 0.07 * u;
+          targetLeftHipX = THREE.MathUtils.lerp(0.22, 0.34, u);
+          targetRightHipX = THREE.MathUtils.lerp(-0.32, -0.42, u);
+          targetLeftKneeX = THREE.MathUtils.lerp(0.52, 0.74, u);
+          targetRightKneeX = THREE.MathUtils.lerp(0.58, 0.78, u);
+          stanceSpread = 0.16;
+        } else if (ap < 0.52) {
+          const u = Math.pow((ap - 0.21) / 0.31, 0.44);
+          targetPelvisY = THREE.MathUtils.lerp(0.65, 0.675, u);
+          targetPelvisYaw = THREE.MathUtils.lerp(0.56, -0.62, u);
+          targetPelvisRoll = THREE.MathUtils.lerp(0.07, -0.09, u);
+          targetLeftHipX = THREE.MathUtils.lerp(0.34, 0.46, u);
+          targetRightHipX = THREE.MathUtils.lerp(-0.42, -0.64, u);
+          targetLeftKneeX = THREE.MathUtils.lerp(0.74, 0.62, u);
+          targetRightKneeX = THREE.MathUtils.lerp(0.78, 0.84, u);
+          stanceSpread = 0.16;
+        } else {
+          const u = smoothCurve(0.64, 1.0, ap);
+          targetPelvisY = THREE.MathUtils.lerp(0.675, 0.75, u);
+          targetPelvisYaw = THREE.MathUtils.lerp(-0.62, -0.2, u);
+          targetPelvisRoll = THREE.MathUtils.lerp(-0.09, 0, u);
+          targetLeftHipX = THREE.MathUtils.lerp(0.46, 0.24, u);
+          targetRightHipX = THREE.MathUtils.lerp(-0.64, -0.34, u);
+          targetLeftKneeX = THREE.MathUtils.lerp(0.62, 0.44, u);
+          targetRightKneeX = THREE.MathUtils.lerp(0.84, 0.52, u);
+        }
+      } else {
+        // 4. TENCHI-KESA FINISHER: Gathered coil & upward spring -> massive forward step-lunge & deep dramatic finish!
+        if (ap < 0.3) {
+          const u = smoothCurve(0, 0.3, ap);
+          const springDip = Math.sin(u * Math.PI);
+          targetPelvisY = THREE.MathUtils.lerp(0.72, 0.785, u) - springDip * 0.045;
+          targetPelvisYaw = THREE.MathUtils.lerp(-0.26, -0.38, u);
+          targetPelvisRoll = -0.06 * u;
+          targetLeftHipX = THREE.MathUtils.lerp(0.18, -0.22, u);
+          targetRightHipX = THREE.MathUtils.lerp(-0.24, 0.28, u);
+          targetLeftKneeX = 0.48 + springDip * 0.18;
+          targetRightKneeX = 0.46 + springDip * 0.18;
+          stanceSpread = 0.13;
+        } else if (ap < 0.6) {
+          const u = Math.pow((ap - 0.3) / 0.3, 0.46);
+          targetPelvisY = THREE.MathUtils.lerp(0.785, 0.615, u);
+          targetPelvisYaw = THREE.MathUtils.lerp(-0.38, 0.52, u);
+          targetPelvisRoll = THREE.MathUtils.lerp(-0.06, 0.1, u);
+          targetLeftHipX = THREE.MathUtils.lerp(-0.22, -0.72, u);
+          targetRightHipX = THREE.MathUtils.lerp(0.28, 0.48, u);
+          targetLeftKneeX = THREE.MathUtils.lerp(0.5, 0.96, u);
+          targetRightKneeX = THREE.MathUtils.lerp(0.48, 0.62, u);
+          stanceSpread = 0.17;
+        } else {
+          const u = smoothCurve(0.74, 1.0, ap);
+          targetPelvisY = THREE.MathUtils.lerp(0.615, 0.75, u);
+          targetPelvisYaw = THREE.MathUtils.lerp(0.52, 0.14, u);
+          targetPelvisRoll = THREE.MathUtils.lerp(0.1, 0, u);
+          targetLeftHipX = THREE.MathUtils.lerp(-0.72, -0.26, u);
+          targetRightHipX = THREE.MathUtils.lerp(0.48, 0.24, u);
+          targetLeftKneeX = THREE.MathUtils.lerp(0.96, 0.46, u);
+          targetRightKneeX = THREE.MathUtils.lerp(0.62, 0.46, u);
+          stanceSpread = THREE.MathUtils.lerp(0.17, 0.1, u);
+        }
+      }
+
+      rig.pelvisPivot.position.x = damp(rig.pelvisPivot.position.x, 0, 18, dt);
+      rig.pelvisPivot.position.y = damp(rig.pelvisPivot.position.y, targetPelvisY, 24, dt);
+      rig.pelvisPivot.rotation.y = damp(rig.pelvisPivot.rotation.y, targetPelvisYaw, 26, dt);
+      rig.pelvisPivot.rotation.z = damp(rig.pelvisPivot.rotation.z, targetPelvisRoll, 22, dt);
+      rig.leftHipPivot.rotation.z = damp(rig.leftHipPivot.rotation.z, -stanceSpread, 20, dt);
+      rig.rightHipPivot.rotation.z = damp(rig.rightHipPivot.rotation.z, stanceSpread, 20, dt);
+      rig.leftHipPivot.rotation.x = damp(rig.leftHipPivot.rotation.x, targetLeftHipX, 24, dt);
+      rig.rightHipPivot.rotation.x = damp(rig.rightHipPivot.rotation.x, targetRightHipX, 24, dt);
+      rig.leftKneePivot.rotation.x = damp(rig.leftKneePivot.rotation.x, targetLeftKneeX, 24, dt);
+      rig.rightKneePivot.rotation.x = damp(rig.rightKneePivot.rotation.x, targetRightKneeX, 24, dt);
+      rig.leftAnklePivot.rotation.x = damp(rig.leftAnklePivot.rotation.x, -0.22, 20, dt);
+      rig.rightAnklePivot.rotation.x = damp(rig.rightAnklePivot.rotation.x, -0.24, 20, dt);
+    } else {
+      const lungeCurve = Math.sin(Math.min(1, ap * 1.15) * Math.PI);
+      const windupBack = isHeavyAtk && ap < 0.40 ? Math.sin((ap / 0.40) * Math.PI * 0.5) : 0;
+      const cleaveSnap = isHeavyAtk && ap >= 0.40 ? Math.min(1, (ap - 0.40) / 0.25) : 0;
+      const heavySnapEase = cleaveSnap > 0 ? Math.pow(cleaveSnap, 0.46) : 0;
+      const targetPelvisYaw =
+        isHeavyAtk
+          ? ap < 0.40
+            ? THREE.MathUtils.lerp(0.18, 0.56, ap / 0.40)
+            : ap < 0.66
+            ? THREE.MathUtils.lerp(0.56, -0.78, heavySnapEase)
+            : THREE.MathUtils.lerp(-0.78, -0.18, (ap - 0.66) / 0.34)
+          : -0.38 * lungeCurve;
+      const crouchDrop =
+        isHeavyAtk
+          ? ap < 0.40
+            ? 0.045 * windupBack
+            : 0.175 * Math.sin(Math.min(1, (ap - 0.36) / 0.56) * Math.PI)
+          : 0;
+
+      rig.pelvisPivot.position.x = damp(rig.pelvisPivot.position.x, 0, 16, dt);
+      rig.pelvisPivot.position.y = damp(
+        rig.pelvisPivot.position.y,
+        0.76 -
+          lungeCurve * (isHeavyAtk ? 0.08 : isHeavyOrRiposte ? 0.13 : 0.065) -
+          crouchDrop,
+        isHeavyAtk ? 22 : 16,
+        dt
+      );
+      rig.pelvisPivot.rotation.y = damp(rig.pelvisPivot.rotation.y, targetPelvisYaw, isHeavyAtk ? 26 : 18, dt);
+      rig.pelvisPivot.rotation.z = damp(
+        rig.pelvisPivot.rotation.z,
+        isHeavyAtk ? (ap < 0.40 ? 0.09 * windupBack : -0.11 * Math.sin(heavySnapEase * Math.PI * 0.5)) : 0,
+        18,
+        dt
+      );
+      rig.leftHipPivot.rotation.z = damp(rig.leftHipPivot.rotation.z, isHeavyAtk ? -0.16 : -0.09, 16, dt);
+      rig.rightHipPivot.rotation.z = damp(rig.rightHipPivot.rotation.z, isHeavyAtk ? 0.16 : 0.09, 16, dt);
+      rig.leftHipPivot.rotation.x = damp(
+        rig.leftHipPivot.rotation.x,
+        0.28 + lungeCurve * (isHeavyAtk ? 0.44 : isHeavyOrRiposte ? 0.30 : 0.16),
+        18,
+        dt
+      );
+      rig.rightHipPivot.rotation.x = damp(
+        rig.rightHipPivot.rotation.x,
+        -0.42 - lungeCurve * (isHeavyAtk ? 0.56 : isHeavyOrRiposte ? 0.38 : 0.2),
+        18,
+        dt
+      );
+      rig.leftKneePivot.rotation.x = damp(
+        rig.leftKneePivot.rotation.x,
+        0.44 + crouchDrop * (isHeavyAtk ? 3.1 : 2.2),
+        18,
+        dt
+      );
+      rig.rightKneePivot.rotation.x = damp(
+        rig.rightKneePivot.rotation.x,
+        0.62 + lungeCurve * (isHeavyAtk ? 0.58 : isHeavyOrRiposte ? 0.44 : 0.24) + crouchDrop * 2.1,
+        18,
+        dt
+      );
+      rig.leftAnklePivot.rotation.x = damp(rig.leftAnklePivot.rotation.x, isHeavyAtk ? -0.28 : -0.18, 16, dt);
+      rig.rightAnklePivot.rotation.x = damp(rig.rightAnklePivot.rotation.x, isHeavyAtk ? -0.32 : -0.22, 16, dt);
+    }
   } else if (resolvedState === 'guard_break' || resolvedState === 'hit_stagger') {
     const sp = THREE.MathUtils.clamp(actionProgress, 0, 1);
     const isHit = resolvedState === 'hit_stagger';
@@ -12185,279 +12283,298 @@ export function animateSlayerRig(
         }
       }
     } else {
-      // STYLIZED TWO-HANDED SAMURAI KATANA 4-STEP CHAIN:
-      // 1. Corte Diagonal (Kesa-giri) -> 2. Corte Horizontal (Suihei-giri) -> 3. Corte Crescente (Mikazuki) -> 4. Finalizador (Jodan -> Gedan)
+      // KIMETSU NO YAIBA TWO-HANDED NICHIRIN KATANA 4-STEP SWORDSMANSHIP CHAIN:
+      // 1. Kesa-giri (Wide Descending Diagonal: High-Right -> Low-Left)
+      // 2. Gyaku-Kesa (Ascending Cross-Diagonal with Body Rotation: Low-Left -> High-Right)
+      // 3. Suihei-giri (Blazing Wide Horizontal Waist Sweep with Hip-Pivot: Far-Right -> Far-Left)
+      // 4. Tenchi-Kesa Finisher (High-Amplitude Overhead Lunging Cleave: High-Left/Jodan -> Grounded Low-Right)
+      const stepMod = ((comboStep - 1) % 4) + 1;
+      const glowStart = stepMod === 4 ? 0.26 : 0.18;
+      const glowEnd = stepMod === 4 ? 0.76 : 0.68;
       const activeGlow =
-        p >= 0.18 && p <= 0.74 ? Math.sin(((p - 0.18) / 0.56) * Math.PI) : 0;
+        p >= glowStart && p <= glowEnd
+          ? Math.sin(((p - glowStart) / (glowEnd - glowStart)) * Math.PI)
+          : 0;
 
       (rig.fistAirShockwave.material as THREE.MeshBasicMaterial).opacity = 0;
       bladeTrailMat.opacity = activeGlow * trailVis.coreOpacityScale;
       rig.bladeTrailMesh.scale.set(
-        1.02 + activeGlow * (comboStep === 4 ? 0.32 : 0.2),
-        1.03 + activeGlow * 0.08,
+        1.04 + activeGlow * (stepMod === 4 ? 0.36 : stepMod === 3 ? 0.26 : 0.22),
+        1.04 + activeGlow * 0.1,
         1.0
       );
       (rig.slashTrailMesh.material as THREE.MeshBasicMaterial).opacity = isKatanaEquipped
         ? 0
         : activeGlow * 0.38;
       rig.slashTrailMesh.scale.setScalar(
-        comboStep === 4 ? 1.04 + activeGlow * 0.18 : 0.88 + activeGlow * 0.14
+        stepMod === 4 ? 1.06 + activeGlow * 0.2 : 0.9 + activeGlow * 0.14
       );
 
       usedTwoHandedKatanaIK = true;
-      const stepMod = ((comboStep - 1) % 4) + 1;
 
       if (stepMod === 1) {
-        // 1. CORTE DIAGONAL (Kesa-giri com Postura Samurai)
-        if (p < 0.22) {
-          const u = smoothCurve(0, 0.22, p);
-          rig.spinePivot.rotation.x = THREE.MathUtils.lerp(0.12, -0.08, u);
-          rig.spinePivot.rotation.y = THREE.MathUtils.lerp(-0.2, 0.58, u);
-          rig.spinePivot.rotation.z = THREE.MathUtils.lerp(0, 0.08, u);
-          rig.headGroup.rotation.y = THREE.MathUtils.lerp(0.16, -0.44, u);
+        // 1. KESA-GIRI — Coiled Hassō/Jodan Wind-up -> Wide Descending Diagonal High-Right (+X,+Y) -> Low-Left (-X,-Y)
+        if (p < 0.23) {
+          const u = smoothCurve(0, 0.23, p);
+          rig.spinePivot.rotation.x = THREE.MathUtils.lerp(0.1, -0.12, u);
+          rig.spinePivot.rotation.y = THREE.MathUtils.lerp(-0.16, 0.66, u);
+          rig.spinePivot.rotation.z = THREE.MathUtils.lerp(0, 0.1, u);
+          rig.headGroup.rotation.y = THREE.MathUtils.lerp(0.12, -0.5, u);
+          rig.headGroup.rotation.x = THREE.MathUtils.lerp(0.0, 0.08, u);
           applyTwoHandedKatanaIK(
             rig,
             dt,
-            38,
-            THREE.MathUtils.lerp(0.03, 0.2, u),
-            THREE.MathUtils.lerp(0.33, 0.56, u),
-            THREE.MathUtils.lerp(0.37, 0.15, u),
-            THREE.MathUtils.lerp(0.04, 0.36, u),
-            THREE.MathUtils.lerp(0.56, 0.86, u),
-            THREE.MathUtils.lerp(0.83, -0.34, u),
+            40,
+            THREE.MathUtils.lerp(0.04, 0.22, u),
+            THREE.MathUtils.lerp(0.34, 0.6, u),
+            THREE.MathUtils.lerp(0.36, 0.15, u),
+            THREE.MathUtils.lerp(0.06, 0.42, u),
+            THREE.MathUtils.lerp(0.56, 0.92, u),
+            THREE.MathUtils.lerp(0.82, -0.36, u),
             -0.68,
             -0.64,
             0.35
           );
-        } else if (p < 0.56) {
-          const u = Math.pow((p - 0.22) / 0.34, 0.52);
+        } else if (p < 0.55) {
+          const u = Math.pow((p - 0.23) / 0.32, 0.46);
           const arcZ = Math.sin(u * Math.PI);
-          rig.spinePivot.rotation.x = THREE.MathUtils.lerp(-0.08, 0.28, u);
-          rig.spinePivot.rotation.y = THREE.MathUtils.lerp(0.58, -0.62, u);
-          rig.spinePivot.rotation.z = THREE.MathUtils.lerp(0.08, -0.1, u);
-          rig.headGroup.rotation.y = THREE.MathUtils.lerp(-0.44, 0.46, u);
+          rig.spinePivot.rotation.x = THREE.MathUtils.lerp(-0.12, 0.32, u);
+          rig.spinePivot.rotation.y = THREE.MathUtils.lerp(0.66, -0.7, u);
+          rig.spinePivot.rotation.z = THREE.MathUtils.lerp(0.1, -0.12, u);
+          rig.headGroup.rotation.y = THREE.MathUtils.lerp(-0.5, 0.52, u);
+          rig.headGroup.rotation.x = THREE.MathUtils.lerp(0.08, -0.14, u);
           applyTwoHandedKatanaIK(
             rig,
             dt,
-            50,
-            THREE.MathUtils.lerp(0.2, -0.16, u),
-            THREE.MathUtils.lerp(0.56, 0.17, u),
-            0.16 + arcZ * 0.28,
-            THREE.MathUtils.lerp(0.38, -0.74, u),
-            THREE.MathUtils.lerp(0.84, -0.52, u),
-            -0.18 + arcZ * 1.18,
+            56,
+            THREE.MathUtils.lerp(0.22, -0.18, u),
+            THREE.MathUtils.lerp(0.6, 0.16, u),
+            0.16 + arcZ * 0.3,
+            THREE.MathUtils.lerp(0.42, -0.8, u),
+            THREE.MathUtils.lerp(0.9, -0.56, u),
+            -0.22 + arcZ * 1.28,
             -0.74,
             -0.64,
             0.22
           );
         } else {
-          const u = smoothCurve(0.68, 1.0, p);
-          rig.spinePivot.rotation.x = THREE.MathUtils.lerp(0.28, 0.14, u);
-          rig.spinePivot.rotation.y = THREE.MathUtils.lerp(-0.62, -0.24, u);
-          rig.spinePivot.rotation.z = THREE.MathUtils.lerp(-0.1, 0, u);
-          rig.headGroup.rotation.y = THREE.MathUtils.lerp(0.46, 0.18, u);
+          const u = smoothCurve(0.67, 1.0, p);
+          rig.spinePivot.rotation.x = THREE.MathUtils.lerp(0.32, 0.14, u);
+          rig.spinePivot.rotation.y = THREE.MathUtils.lerp(-0.7, -0.22, u);
+          rig.spinePivot.rotation.z = THREE.MathUtils.lerp(-0.12, 0, u);
+          rig.headGroup.rotation.y = THREE.MathUtils.lerp(0.52, 0.16, u);
+          rig.headGroup.rotation.x = THREE.MathUtils.lerp(-0.14, 0, u);
           applyTwoHandedKatanaIK(
             rig,
             dt,
             24,
-            THREE.MathUtils.lerp(-0.16, -0.06, u),
-            THREE.MathUtils.lerp(0.17, 0.25, u),
-            THREE.MathUtils.lerp(0.32, 0.35, u),
-            THREE.MathUtils.lerp(-0.74, -0.26, u),
-            THREE.MathUtils.lerp(-0.52, 0.32, u),
-            THREE.MathUtils.lerp(0.42, 0.88, u),
+            THREE.MathUtils.lerp(-0.18, -0.05, u),
+            THREE.MathUtils.lerp(0.16, 0.28, u),
+            THREE.MathUtils.lerp(0.32, 0.36, u),
+            THREE.MathUtils.lerp(-0.8, -0.22, u),
+            THREE.MathUtils.lerp(-0.56, 0.36, u),
+            THREE.MathUtils.lerp(0.44, 0.88, u),
             0.14,
             -0.82,
             0.56
           );
         }
       } else if (stepMod === 2) {
-        // 2. CORTE HORIZONTAL (Suihei-giri Esquerda -> Direita com Postura Samurai)
-        if (p < 0.2) {
-          const u = smoothCurve(0, 0.2, p);
-          rig.spinePivot.rotation.x = THREE.MathUtils.lerp(0.2, 0.24, u);
-          rig.spinePivot.rotation.y = THREE.MathUtils.lerp(-0.42, -0.76, u);
-          rig.spinePivot.rotation.z = THREE.MathUtils.lerp(0, -0.08, u);
-          rig.headGroup.rotation.y = THREE.MathUtils.lerp(0.32, 0.56, u);
+        // 2. GYAKU-KESA — Coiled Low-Left Gather -> Explosive Ascending Cross-Diagonal Low-Left (-X,-Y) -> High-Right (+X,+Y)
+        if (p < 0.21) {
+          const u = smoothCurve(0, 0.21, p);
+          rig.spinePivot.rotation.x = THREE.MathUtils.lerp(0.24, 0.36, u);
+          rig.spinePivot.rotation.y = THREE.MathUtils.lerp(-0.56, -0.84, u);
+          rig.spinePivot.rotation.z = THREE.MathUtils.lerp(-0.08, -0.13, u);
+          rig.headGroup.rotation.y = THREE.MathUtils.lerp(0.42, 0.62, u);
+          rig.headGroup.rotation.x = THREE.MathUtils.lerp(-0.08, -0.16, u);
           applyTwoHandedKatanaIK(
             rig,
             dt,
-            40,
-            THREE.MathUtils.lerp(-0.1, -0.2, u),
-            THREE.MathUtils.lerp(0.24, 0.32, u),
-            THREE.MathUtils.lerp(0.32, 0.24, u),
-            THREE.MathUtils.lerp(-0.62, -0.82, u),
-            THREE.MathUtils.lerp(-0.22, -0.04, u),
-            THREE.MathUtils.lerp(0.2, -0.56, u),
-            0.92,
-            0.04,
-            0.38
+            44,
+            THREE.MathUtils.lerp(-0.16, -0.22, u),
+            THREE.MathUtils.lerp(0.18, 0.16, u),
+            THREE.MathUtils.lerp(0.32, 0.22, u),
+            THREE.MathUtils.lerp(-0.74, -0.84, u),
+            THREE.MathUtils.lerp(-0.46, -0.58, u),
+            THREE.MathUtils.lerp(0.28, -0.44, u),
+            0.66,
+            0.7,
+            0.26
           );
-        } else if (p < 0.54) {
-          const u = Math.pow((p - 0.2) / 0.34, 0.52);
+        } else if (p < 0.53) {
+          const u = Math.pow((p - 0.21) / 0.32, 0.45);
           const arcZ = Math.sin(u * Math.PI);
-          rig.spinePivot.rotation.x = THREE.MathUtils.lerp(0.24, 0.18, u);
-          rig.spinePivot.rotation.y = THREE.MathUtils.lerp(-0.76, 0.72, u);
-          rig.spinePivot.rotation.z = THREE.MathUtils.lerp(-0.08, 0.1, u);
-          rig.headGroup.rotation.y = THREE.MathUtils.lerp(0.56, -0.54, u);
+          rig.spinePivot.rotation.x = THREE.MathUtils.lerp(0.36, -0.18, u);
+          rig.spinePivot.rotation.y = THREE.MathUtils.lerp(-0.84, 0.78, u);
+          rig.spinePivot.rotation.z = THREE.MathUtils.lerp(-0.13, 0.12, u);
+          rig.headGroup.rotation.y = THREE.MathUtils.lerp(0.62, -0.56, u);
+          rig.headGroup.rotation.x = THREE.MathUtils.lerp(-0.16, 0.14, u);
           applyTwoHandedKatanaIK(
             rig,
             dt,
-            52,
-            THREE.MathUtils.lerp(-0.2, 0.18, u),
-            THREE.MathUtils.lerp(0.32, 0.35, u),
-            0.24 + arcZ * 0.22,
-            THREE.MathUtils.lerp(-0.84, 0.84, u),
-            0.04,
-            -0.38 + arcZ * 1.38,
-            0.86 - u * 1.1,
-            0.04,
-            0.46 + arcZ * 0.45
+            58,
+            THREE.MathUtils.lerp(-0.22, 0.2, u),
+            THREE.MathUtils.lerp(0.16, 0.62, u),
+            0.22 + arcZ * 0.26,
+            THREE.MathUtils.lerp(-0.84, 0.78, u),
+            THREE.MathUtils.lerp(-0.56, 0.9, u),
+            -0.36 + arcZ * 1.4,
+            0.66,
+            0.7,
+            0.26
           );
         } else {
-          const u = smoothCurve(0.68, 1.0, p);
-          rig.spinePivot.rotation.x = THREE.MathUtils.lerp(0.18, 0.14, u);
-          rig.spinePivot.rotation.y = THREE.MathUtils.lerp(0.72, 0.12, u);
-          rig.spinePivot.rotation.z = THREE.MathUtils.lerp(0.1, 0, u);
-          rig.headGroup.rotation.y = THREE.MathUtils.lerp(-0.54, -0.06, u);
+          const u = smoothCurve(0.65, 1.0, p);
+          rig.spinePivot.rotation.x = THREE.MathUtils.lerp(-0.18, 0.12, u);
+          rig.spinePivot.rotation.y = THREE.MathUtils.lerp(0.78, 0.18, u);
+          rig.spinePivot.rotation.z = THREE.MathUtils.lerp(0.12, 0, u);
+          rig.headGroup.rotation.y = THREE.MathUtils.lerp(-0.56, -0.12, u);
+          rig.headGroup.rotation.x = THREE.MathUtils.lerp(0.14, 0, u);
           applyTwoHandedKatanaIK(
             rig,
             dt,
             24,
-            THREE.MathUtils.lerp(0.18, 0.08, u),
-            THREE.MathUtils.lerp(0.35, 0.32, u),
+            THREE.MathUtils.lerp(0.2, 0.08, u),
+            THREE.MathUtils.lerp(0.62, 0.36, u),
             THREE.MathUtils.lerp(0.28, 0.36, u),
-            THREE.MathUtils.lerp(0.82, 0.32, u),
-            THREE.MathUtils.lerp(0.06, 0.42, u),
-            THREE.MathUtils.lerp(0.48, 0.85, u),
+            THREE.MathUtils.lerp(0.78, 0.24, u),
+            THREE.MathUtils.lerp(0.9, 0.48, u),
+            THREE.MathUtils.lerp(0.38, 0.84, u),
             0.22,
             -0.78,
             0.58
           );
         }
       } else if (stepMod === 3) {
-        // 3. CORTE CRESCENTE (Mikazuki-giri — Arco Crescente Ascendente Estilizado)
-        if (p < 0.22) {
-          const u = smoothCurve(0, 0.22, p);
-          rig.spinePivot.rotation.x = THREE.MathUtils.lerp(0.18, 0.34, u);
-          rig.spinePivot.rotation.y = THREE.MathUtils.lerp(0.42, 0.8, u);
-          rig.spinePivot.rotation.z = THREE.MathUtils.lerp(0.04, 0.12, u);
-          rig.headGroup.rotation.y = THREE.MathUtils.lerp(-0.3, -0.58, u);
+        // 3. SUIHEI-GIRI — Taut Low Right-Flank Hip-Coil -> Lightning Wide Horizontal Sweep Far-Right (+X) -> Far-Left (-X)
+        if (p < 0.21) {
+          const u = smoothCurve(0, 0.21, p);
+          rig.spinePivot.rotation.x = THREE.MathUtils.lerp(0.1, 0.28, u);
+          rig.spinePivot.rotation.y = THREE.MathUtils.lerp(0.54, 0.9, u);
+          rig.spinePivot.rotation.z = THREE.MathUtils.lerp(0.06, 0.11, u);
+          rig.headGroup.rotation.y = THREE.MathUtils.lerp(-0.38, -0.66, u);
+          rig.headGroup.rotation.x = THREE.MathUtils.lerp(0.04, -0.12, u);
           applyTwoHandedKatanaIK(
             rig,
             dt,
-            40,
-            THREE.MathUtils.lerp(0.14, 0.17, u),
-            THREE.MathUtils.lerp(0.32, 0.2, u),
-            THREE.MathUtils.lerp(0.3, 0.24, u),
-            THREE.MathUtils.lerp(0.62, 0.66, u),
-            THREE.MathUtils.lerp(-0.18, -0.56, u),
-            THREE.MathUtils.lerp(0.24, -0.48, u),
-            -0.64,
-            0.72,
-            0.24
+            46,
+            THREE.MathUtils.lerp(0.16, 0.22, u),
+            THREE.MathUtils.lerp(0.46, 0.28, u),
+            THREE.MathUtils.lerp(0.28, 0.2, u),
+            THREE.MathUtils.lerp(0.68, 0.88, u),
+            THREE.MathUtils.lerp(0.48, 0.08, u),
+            THREE.MathUtils.lerp(0.24, -0.54, u),
+            -0.92,
+            0.06,
+            0.38
           );
-        } else if (p < 0.56) {
-          const u = Math.pow((p - 0.22) / 0.34, 0.54);
+        } else if (p < 0.52) {
+          const u = Math.pow((p - 0.21) / 0.31, 0.44);
           const arcZ = Math.sin(u * Math.PI);
-          rig.spinePivot.rotation.x = THREE.MathUtils.lerp(0.34, -0.16, u);
-          rig.spinePivot.rotation.y = THREE.MathUtils.lerp(0.8, -0.54, u);
-          rig.spinePivot.rotation.z = THREE.MathUtils.lerp(0.12, -0.1, u);
-          rig.headGroup.rotation.y = THREE.MathUtils.lerp(-0.58, 0.44, u);
+          rig.spinePivot.rotation.x = THREE.MathUtils.lerp(0.28, 0.2, u);
+          rig.spinePivot.rotation.y = THREE.MathUtils.lerp(0.9, -0.84, u);
+          rig.spinePivot.rotation.z = THREE.MathUtils.lerp(0.11, -0.12, u);
+          rig.headGroup.rotation.y = THREE.MathUtils.lerp(-0.66, 0.6, u);
+          rig.headGroup.rotation.x = THREE.MathUtils.lerp(-0.12, -0.06, u);
           applyTwoHandedKatanaIK(
             rig,
             dt,
-            52,
-            THREE.MathUtils.lerp(0.17, -0.14, u),
-            THREE.MathUtils.lerp(0.2, 0.58, u),
-            0.24 + arcZ * 0.22,
-            THREE.MathUtils.lerp(0.64, -0.54, u),
-            THREE.MathUtils.lerp(-0.52, 0.8, u),
-            -0.36 + arcZ * 1.34,
-            -0.64,
-            0.72,
-            0.24
+            60,
+            THREE.MathUtils.lerp(0.22, -0.22, u),
+            THREE.MathUtils.lerp(0.28, 0.32, u),
+            0.22 + arcZ * 0.26,
+            THREE.MathUtils.lerp(0.88, -0.9, u),
+            THREE.MathUtils.lerp(0.08, 0.14, u),
+            -0.46 + arcZ * 1.48,
+            -0.88 + u * 1.15,
+            0.06,
+            0.44 + arcZ * 0.45
           );
         } else {
-          const u = smoothCurve(0.68, 1.0, p);
-          rig.spinePivot.rotation.x = THREE.MathUtils.lerp(-0.16, 0.08, u);
-          rig.spinePivot.rotation.y = THREE.MathUtils.lerp(-0.54, -0.2, u);
-          rig.spinePivot.rotation.z = THREE.MathUtils.lerp(-0.1, 0, u);
-          rig.headGroup.rotation.y = THREE.MathUtils.lerp(0.44, 0.16, u);
+          const u = smoothCurve(0.64, 1.0, p);
+          rig.spinePivot.rotation.x = THREE.MathUtils.lerp(0.2, 0.12, u);
+          rig.spinePivot.rotation.y = THREE.MathUtils.lerp(-0.84, -0.22, u);
+          rig.spinePivot.rotation.z = THREE.MathUtils.lerp(-0.12, 0, u);
+          rig.headGroup.rotation.y = THREE.MathUtils.lerp(0.6, 0.16, u);
+          rig.headGroup.rotation.x = THREE.MathUtils.lerp(-0.06, 0, u);
           applyTwoHandedKatanaIK(
             rig,
             dt,
             24,
-            THREE.MathUtils.lerp(-0.14, 0.02, u),
-            THREE.MathUtils.lerp(0.58, 0.42, u),
-            THREE.MathUtils.lerp(0.26, 0.36, u),
-            THREE.MathUtils.lerp(-0.54, -0.06, u),
-            THREE.MathUtils.lerp(0.8, 0.64, u),
-            THREE.MathUtils.lerp(0.26, 0.76, u),
+            THREE.MathUtils.lerp(-0.22, -0.04, u),
+            THREE.MathUtils.lerp(0.32, 0.34, u),
+            THREE.MathUtils.lerp(0.28, 0.36, u),
+            THREE.MathUtils.lerp(-0.9, -0.14, u),
+            THREE.MathUtils.lerp(0.14, 0.56, u),
+            THREE.MathUtils.lerp(0.42, 0.82, u),
             0.14,
             -0.82,
             0.56
           );
         }
       } else {
-        // 4. FINALIZADOR (Tenchi-giri / Makko-Wari — Jodan Alto -> Corte Vertical em Guarda Baixa)
+        // 4. TENCHI-KESA FINISHER — High-Amplitude Overhead Jodan Coil -> Explosive Lunging Steep Cleave High-Left (-X,+Y) -> Grounded Low-Right (+X,-Y)
         if (p < 0.3) {
           const u = smoothCurve(0, 0.3, p);
-          rig.spinePivot.rotation.x = THREE.MathUtils.lerp(0.06, -0.3, u);
-          rig.spinePivot.rotation.y = THREE.MathUtils.lerp(-0.16, 0.16, u);
-          rig.spinePivot.rotation.z = 0;
-          rig.headGroup.rotation.y = THREE.MathUtils.lerp(0.14, -0.14, u);
+          rig.spinePivot.rotation.x = THREE.MathUtils.lerp(0.16, -0.36, u);
+          rig.spinePivot.rotation.y = THREE.MathUtils.lerp(-0.5, -0.46, u);
+          rig.spinePivot.rotation.z = THREE.MathUtils.lerp(-0.06, -0.1, u);
+          rig.headGroup.rotation.y = THREE.MathUtils.lerp(0.38, 0.34, u);
+          rig.headGroup.rotation.x = THREE.MathUtils.lerp(-0.04, 0.18, u);
           applyTwoHandedKatanaIK(
             rig,
             dt,
-            36,
-            THREE.MathUtils.lerp(0.02, 0.05, u),
-            THREE.MathUtils.lerp(0.4, 0.65, u),
-            THREE.MathUtils.lerp(0.32, 0.22, u),
-            0.04,
-            THREE.MathUtils.lerp(0.68, 0.84, u),
-            THREE.MathUtils.lerp(0.35, -0.54, u),
-            0.0,
-            -0.55,
-            0.84
+            40,
+            THREE.MathUtils.lerp(-0.14, -0.1, u),
+            THREE.MathUtils.lerp(0.36, 0.68, u),
+            THREE.MathUtils.lerp(0.3, 0.18, u),
+            THREE.MathUtils.lerp(-0.48, -0.26, u),
+            THREE.MathUtils.lerp(0.42, 0.94, u),
+            THREE.MathUtils.lerp(0.34, -0.58, u),
+            0.34,
+            -0.54,
+            0.78
           );
         } else if (p < 0.6) {
-          const u = Math.pow((p - 0.3) / 0.3, 0.54);
+          const u = Math.pow((p - 0.3) / 0.3, 0.45);
           const arcZ = Math.sin(u * Math.PI);
-          rig.spinePivot.rotation.x = THREE.MathUtils.lerp(-0.3, 0.46, u);
-          rig.spinePivot.rotation.y = THREE.MathUtils.lerp(0.16, -0.24, u);
-          rig.spinePivot.rotation.z = 0;
-          rig.headGroup.rotation.y = THREE.MathUtils.lerp(-0.14, 0.18, u);
+          rig.spinePivot.rotation.x = THREE.MathUtils.lerp(-0.36, 0.5, u);
+          rig.spinePivot.rotation.y = THREE.MathUtils.lerp(-0.46, 0.58, u);
+          rig.spinePivot.rotation.z = THREE.MathUtils.lerp(-0.1, 0.12, u);
+          rig.headGroup.rotation.y = THREE.MathUtils.lerp(0.34, -0.42, u);
+          rig.headGroup.rotation.x = THREE.MathUtils.lerp(0.18, -0.22, u);
           applyTwoHandedKatanaIK(
             rig,
             dt,
-            52,
-            THREE.MathUtils.lerp(0.05, 0.02, u),
-            THREE.MathUtils.lerp(0.65, 0.15, u),
-            0.22 + arcZ * 0.24,
-            0.02,
-            THREE.MathUtils.lerp(0.84, -0.76, u),
-            -0.25 + arcZ * 1.24,
-            0.0,
-            -0.84,
-            0.54
+            60,
+            THREE.MathUtils.lerp(-0.1, 0.14, u),
+            THREE.MathUtils.lerp(0.68, 0.12, u),
+            0.18 + arcZ * 0.32,
+            THREE.MathUtils.lerp(-0.26, 0.52, u),
+            THREE.MathUtils.lerp(0.94, -0.82, u),
+            -0.38 + arcZ * 1.44,
+            0.42,
+            -0.78,
+            0.46
           );
         } else {
-          const u = smoothCurve(0.76, 1.0, p);
-          rig.spinePivot.rotation.x = THREE.MathUtils.lerp(0.46, 0.14, u);
-          rig.spinePivot.rotation.y = THREE.MathUtils.lerp(-0.24, -0.22, u);
-          rig.spinePivot.rotation.z = 0;
-          rig.headGroup.rotation.y = 0.18;
+          const u = smoothCurve(0.75, 1.0, p);
+          rig.spinePivot.rotation.x = THREE.MathUtils.lerp(0.5, 0.14, u);
+          rig.spinePivot.rotation.y = THREE.MathUtils.lerp(0.58, 0.12, u);
+          rig.spinePivot.rotation.z = THREE.MathUtils.lerp(0.12, 0, u);
+          rig.headGroup.rotation.y = THREE.MathUtils.lerp(-0.42, -0.1, u);
+          rig.headGroup.rotation.x = THREE.MathUtils.lerp(-0.22, 0, u);
           applyTwoHandedKatanaIK(
             rig,
             dt,
-            22,
-            0.03,
-            THREE.MathUtils.lerp(0.15, 0.33, u),
-            0.38,
-            0.04,
-            THREE.MathUtils.lerp(-0.76, 0.56, u),
-            THREE.MathUtils.lerp(0.64, 0.83, u),
+            24,
+            THREE.MathUtils.lerp(0.14, 0.04, u),
+            THREE.MathUtils.lerp(0.12, 0.33, u),
+            THREE.MathUtils.lerp(0.38, 0.36, u),
+            THREE.MathUtils.lerp(0.52, 0.06, u),
+            THREE.MathUtils.lerp(-0.82, 0.56, u),
+            THREE.MathUtils.lerp(0.56, 0.83, u),
             0.14,
             -0.82,
             0.56
@@ -14115,15 +14232,20 @@ export function animateSlayerRig(
       : 'fists'
     : null;
 
+  const lightTrailStart = comboStep === 4 ? 0.28 : 0.2;
+  const lightTrailEnd = comboStep === 4 ? 0.66 : 0.59;
   const isKatanaTrailActive =
     hasBladeInHand &&
     rig.katanaGroup.visible &&
     (isThunderSkillActive ||
       isFlameSkillActive ||
       isWaterSkillActive ||
-      (resolvedState === 'light_attack' && swingTimer > 0 && ribbonP >= 0.2 && ribbonP <= 0.62) ||
+      (resolvedState === 'light_attack' &&
+        swingTimer > 0 &&
+        ribbonP >= lightTrailStart &&
+        ribbonP <= lightTrailEnd) ||
       (resolvedState === 'heavy_attack' && ribbonP >= 0.36 && ribbonP <= 0.76) ||
-      (resolvedState === 'running_attack' && ribbonP >= 0.2 && ribbonP <= 0.62) ||
+      (resolvedState === 'running_attack' && ribbonP >= 0.18 && ribbonP <= 0.62) ||
       (resolvedState === 'jump_attack' && ribbonP >= 0.3 && ribbonP <= 0.68) ||
       (resolvedState === 'guard_counter' && ribbonP >= 0.2 && ribbonP <= 0.62) ||
       (resolvedState === 'parry' && ribbonP >= 0.05 && ribbonP <= 0.6) ||
@@ -14239,7 +14361,15 @@ export function animateSlayerRig(
         }
       }
     };
-    animateOrbitWispGroup(rig.katanaThunderAuraGroup, 7.2, 16.0, 0.015);
+    if (rig.katanaThunderAuraGroup?.visible) {
+      const thunderAuraBoost =
+        1.0 +
+        (isKatanaDash ? 0.22 : 0) +
+        (rig.isBreathing ? 0.28 : 0) +
+        (isAttackCommitment || resolvedState === 'parry' ? 0.36 : 0) +
+        (isThunderSkillActive ? 0.62 : 0);
+      updateThunderBladeAuraGroup(rig.katanaThunderAuraGroup, elapsed, thunderAuraBoost);
+    }
     animateOrbitWispGroup(rig.katanaFlameAuraGroup, 2.35, 6.2, 0.016);
     animateOrbitWispGroup(rig.katanaWaterAuraGroup, -2.05, 4.8, 0.014);
     animateOrbitWispGroup(rig.katanaBlackAuraGroup, -3.2, 7.6, 0.022);
@@ -14279,6 +14409,11 @@ export interface OniEntity {
   isRuinBoss?: boolean;
   isFinalSelectionExam?: boolean;
   isFinalSelectionBoss?: boolean;
+  isOnlineShared?: boolean;
+  onlineTargetX?: number;
+  onlineTargetZ?: number;
+  onlineTargetYaw?: number;
+  onlineLastAttackTick?: number;
   archetype: OniArchetype;
   outfit: OniOutfitStyle;
   group: THREE.Group;
@@ -14583,6 +14718,92 @@ export function disposeOniEntity(oni: OniEntity) {
   oni.disposableMaterials.forEach((m) => m.dispose());
   oni.disposableTextures?.forEach((t) => t.dispose());
   oni.clothMeshes?.forEach((c) => c.sim.dispose());
+}
+
+/**
+ * Safely disposes all per-instance GPU resources (geometries, materials, textures, and cloth sims)
+ * belonging to a SlayerRig while strictly preserving module-level shared singletons.
+ */
+export function disposeSlayerCharacter(rig: SlayerRig) {
+  rig.clothMeshes?.forEach((c) => c.sim.dispose());
+
+  const sharedGeos = new Set<THREE.BufferGeometry>();
+  if (sharedGeo) {
+    for (const val of Object.values(sharedGeo)) {
+      if (val instanceof THREE.BufferGeometry) sharedGeos.add(val);
+    }
+  }
+  if (cachedDummyTrailGeo) sharedGeos.add(cachedDummyTrailGeo);
+
+  const sharedTexs = new Set<THREE.Texture>();
+  const singleCachedTexs: Array<THREE.Texture | null> = [
+    cachedShadowTex,
+    cachedToonGradient,
+    cachedKatanaTrailTex,
+    cachedKatanaMoteTex,
+    cachedBladeFlameShapeTex,
+    cachedBladeWaterDropTex,
+    cachedFistShockTex,
+    cachedSubtleWindArcTex,
+    cachedBreathVaporTex,
+    cachedTaishoFlameAuraTex,
+    cachedTaishoWaterAuraTex,
+    cachedAbyssBlackAuraTex,
+    getCachedThunderBladeAuraTexture(),
+    cachedMetsuBackTexture,
+  ];
+  for (let i = 0; i < singleCachedTexs.length; i++) {
+    const t = singleCachedTexs[i];
+    if (t) sharedTexs.add(t);
+  }
+  cachedBreathingTrailTexMap.forEach((t) => sharedTexs.add(t));
+  sharedBraidedCordTexCache.forEach((t) => sharedTexs.add(t));
+
+  const disposedGeos = new Set<THREE.BufferGeometry>();
+  const disposedMats = new Set<THREE.Material>();
+  const disposedTexs = new Set<THREE.Texture>();
+  const texKeys = [
+    'map',
+    'normalMap',
+    'roughnessMap',
+    'metalnessMap',
+    'emissiveMap',
+    'alphaMap',
+    'aoMap',
+    'bumpMap',
+  ] as const;
+
+  rig.root.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (mesh.geometry && !sharedGeos.has(mesh.geometry) && !disposedGeos.has(mesh.geometry)) {
+      disposedGeos.add(mesh.geometry);
+      mesh.geometry.dispose();
+    }
+    const mats = Array.isArray(mesh.material)
+      ? mesh.material
+      : mesh.material
+        ? [mesh.material]
+        : [];
+    for (let i = 0; i < mats.length; i++) {
+      const mat = mats[i];
+      if (!mat || disposedMats.has(mat) || mat.userData?.isSharedSingleton) continue;
+      disposedMats.add(mat);
+      const rec = mat as unknown as Record<string, unknown>;
+      for (let k = 0; k < texKeys.length; k++) {
+        const tex = rec[texKeys[k]];
+        if (
+          tex instanceof THREE.Texture &&
+          !sharedTexs.has(tex) &&
+          !tex.userData?.isSharedSingleton &&
+          !disposedTexs.has(tex)
+        ) {
+          disposedTexs.add(tex);
+          tex.dispose();
+        }
+      }
+      mat.dispose();
+    }
+  });
 }
 
 export interface BuildOniRuinOptions {

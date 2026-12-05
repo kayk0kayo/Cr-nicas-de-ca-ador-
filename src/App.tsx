@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Globe, Lock, RefreshCw, Save, ShieldCheck, Users } from 'lucide-react';
+import { BookOpen, Globe, Lock, RefreshCw, Save, ShieldCheck, Users } from 'lucide-react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { CharacterPreview3D } from './components/CharacterPreview3D';
 import { CharacterVaultModal, VaultModalTab } from './components/CharacterVaultModal';
+import { GameGuideView } from './components/GameGuideView';
 import { GeralPowerCard } from './components/GeralPowerCard';
 import { GraphicsSettingsPanel } from './components/GraphicsSettingsPanel';
 import { HudEditorModal, MobileHudEditor } from './components/MobileHudEditor';
@@ -222,6 +223,7 @@ const HUB_TABS: { id: HubTab; label: string; tag: string }[] = [
   { id: 'estatisticas', label: 'Crônicas', tag: '肆' },
   { id: 'configuracoes', label: 'HUD / Config', tag: '伍' },
   { id: 'respiracao', label: 'Respiração', tag: '呼' },
+  { id: 'guia', label: 'Guia do Jogo', tag: '指南' },
 ];
 
 const HUB_PANEL_VARIANTS = {
@@ -319,8 +321,16 @@ export default function App() {
   } | null>(null);
   const [activeTab, setActiveTab] = useState<HubTab>('status');
 
+  const onlineCheckTokenRef = useRef(0);
+
+  const cancelOnlineEntryCheck = useCallback(() => {
+    onlineCheckTokenRef.current += 1;
+    setOnlineEntryModal(null);
+  }, []);
+
   const handlePlayOffline = useCallback(() => {
     soundEngine.playKatanaSwing(3);
+    onlineCheckTokenRef.current += 1;
     setOnlineEntryModal(null);
     setWorldMode('offline');
     setScreen('world');
@@ -328,6 +338,7 @@ export default function App() {
 
   const handlePlayOnline = useCallback(async () => {
     soundEngine.playKatanaSwing(3);
+    const reqToken = ++onlineCheckTokenRef.current;
     setOnlineEntryModal({
       status: 'checking',
       serverName: ONLINE_SERVER_NAME,
@@ -339,6 +350,7 @@ export default function App() {
 
     try {
       const status = await fetchOnlineServerStatus();
+      if (onlineCheckTokenRef.current !== reqToken) return;
       if (status.compatible) {
         setOnlineEntryModal(null);
         setWorldMode('online');
@@ -365,6 +377,7 @@ export default function App() {
         message: `O servidor único está lotado no momento (${status.onlineCount}/${status.maxPlayers} jogadores). Tente novamente em instantes ou jogue no modo offline.`,
       });
     } catch {
+      if (onlineCheckTokenRef.current !== reqToken) return;
       setOnlineEntryModal({
         status: 'error',
         serverName: ONLINE_SERVER_NAME,
@@ -506,6 +519,10 @@ export default function App() {
   const [hasSeenWakeUpCutscene, setHasSeenWakeUpCutscene] = useState<boolean>(
     () => Boolean(initialChar?.hasSeenWakeUpCutscene)
   );
+  const [hasCompletedTutorial, setHasCompletedTutorial] = useState<boolean>(
+    () => Boolean(initialChar?.hasCompletedTutorial)
+  );
+  const [isTitleGuideOpen, setIsTitleGuideOpen] = useState<boolean>(false);
   const [spawnVillageId, setSpawnVillageId] = useState<number>(
     () => initialChar?.spawnVillageId ?? 1
   );
@@ -734,6 +751,7 @@ export default function App() {
     activeQuestLiveRef.current = nextQuest;
     setActiveQuest(nextQuest);
     setHasSeenWakeUpCutscene(char.hasSeenWakeUpCutscene);
+    setHasCompletedTutorial(Boolean(char.hasCompletedTutorial));
     setSpawnVillageId(char.spawnVillageId);
     setSpawnExplicitlyBound(char.spawnExplicitlyBound);
     const nextRuin = sanitizeRaikoRuinState(char.raikoRuinState);
@@ -818,6 +836,7 @@ export default function App() {
       waterMasterProgress: waterProgressLiveRef.current,
       activeQuest: activeQuestLiveRef.current,
       hasSeenWakeUpCutscene,
+      hasCompletedTutorial,
       attributes,
       inventory,
       statistics,
@@ -848,6 +867,7 @@ export default function App() {
     waterMasterProgress,
     activeQuest,
     hasSeenWakeUpCutscene,
+    hasCompletedTutorial,
     attributes,
     inventory,
     statistics,
@@ -1460,6 +1480,7 @@ export default function App() {
     waterMasterProgress,
     activeQuest,
     hasSeenWakeUpCutscene,
+    hasCompletedTutorial,
     spawnVillageId,
     spawnExplicitlyBound,
     raikoRuinState,
@@ -2356,6 +2377,8 @@ export default function App() {
         onSellOniHorns={handleSellOniHorns}
         hasSeenWakeUpCutscene={hasSeenWakeUpCutscene}
         onCompleteWakeUpCutscene={() => setHasSeenWakeUpCutscene(true)}
+        hasCompletedTutorial={hasCompletedTutorial}
+        onSetHasCompletedTutorial={setHasCompletedTutorial}
         onBuyWeapon={handleBuyWeapon}
         onEquipWeapon={handleEquipWeapon}
         onBuyLantern={handleBuyLantern}
@@ -2453,6 +2476,14 @@ export default function App() {
                   ? `Personagens (${vaultState.characters.length}/${MAX_CHARACTER_SLOTS})`
                   : 'Importar Save'}
               </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsTitleGuideOpen(true)}
+              className="woodblock-btn px-2.5 py-1 text-[11px] font-extrabold bg-[#1B263B] hover:bg-[#2a3b59] text-[#C5A059] flex items-center gap-1 cursor-pointer"
+            >
+              <BookOpen className="w-3 h-3" />
+              <span>Guia do Jogo</span>
             </button>
             <button
               type="button"
@@ -3105,6 +3136,14 @@ export default function App() {
           onSaveNow={handleSaveMobileHudNow}
           onAutoCalibrate={handleAutoCalibrateScreen}
         />
+        {isTitleGuideOpen && (
+          <GameGuideView
+            isModal
+            isMobileMode={settings.mobileHudEnabled}
+            hasCompletedTutorial={hasCompletedTutorial}
+            onClose={() => setIsTitleGuideOpen(false)}
+          />
+        )}
       </div>
     );
   }
@@ -4447,6 +4486,20 @@ export default function App() {
               </div>
             );
           })()}
+
+          {/* TAB 6: GUIA INFORMATIVO DO CAÇADOR */}
+          {activeTab === 'guia' && (
+            <GameGuideView
+              isMobileMode={settings.mobileHudEnabled}
+              hasCompletedTutorial={hasCompletedTutorial}
+              onRestartTutorial={() => {
+                setHasCompletedTutorial(false);
+                setRecoveryNotice(
+                  'Tutorial Interativo ativado! Clique em Jogue Offline ou Jogue Online para iniciá-lo no mundo.'
+                );
+              }}
+            />
+          )}
               </motion.div>
             </AnimatePresence>
           </div>
@@ -4489,7 +4542,7 @@ export default function App() {
                 <span>Validando versão v{GAME_VERSION} e capacidade...</span>
                 <button
                   type="button"
-                  onClick={() => setOnlineEntryModal(null)}
+                  onClick={cancelOnlineEntryCheck}
                   className="px-2.5 py-1 bg-[#1B263B] hover:bg-[#263550] text-[#E6DCC8] font-bold cursor-pointer"
                 >
                   Cancelar
@@ -4499,7 +4552,7 @@ export default function App() {
               <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-[#C5A059]/25">
                 <button
                   type="button"
-                  onClick={() => setOnlineEntryModal(null)}
+                  onClick={cancelOnlineEntryCheck}
                   className="woodblock-btn px-3 py-1.5 bg-[#1B263B] hover:bg-[#263550] text-[#E6DCC8] text-xs font-bold cursor-pointer"
                 >
                   Fechar

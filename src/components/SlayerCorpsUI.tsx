@@ -27,7 +27,7 @@ interface FinalSelectionTrackerProps {
   onDismiss?: () => void;
 }
 
-export const FinalSelectionTracker: React.FC<FinalSelectionTrackerProps> = ({
+export const FinalSelectionTracker: React.FC<FinalSelectionTrackerProps> = React.memo(({
   state,
   guideHudRefs,
   onDismiss,
@@ -86,7 +86,7 @@ export const FinalSelectionTracker: React.FC<FinalSelectionTrackerProps> = ({
               onClick={onDismiss}
               aria-label="Fechar"
               title="Fechar pop-up"
-              className="px-1 py-0.2 bg-[#8B1E24] hover:bg-[#a6262d] text-[#f8fafc] border border-[#121316] text-[9px] font-black leading-none cursor-pointer"
+              className="px-1 py-0.2 bg-[#8B1E24] hover:bg-[#a6262d] text-[#f8fafc] border border-[#121316] text-[9px] font-black leading-none cursor-pointer focus-visible:outline-2 focus-visible:outline-[#C5A059] focus-visible:outline-offset-1"
             >
               ✕
             </button>
@@ -213,7 +213,7 @@ export const FinalSelectionTracker: React.FC<FinalSelectionTrackerProps> = ({
       )}
     </div>
   );
-};
+});
 
 // ============================================================================
 // 2. TWIN GUIDE GIRLS MODAL (FINAL SELECTION ENTRY & GRADUATION)
@@ -226,7 +226,7 @@ interface FinalSelectionModalProps {
   onCompleteExamAndClaimRewards: () => void;
 }
 
-export const FinalSelectionModal: React.FC<FinalSelectionModalProps> = ({
+export const FinalSelectionModal: React.FC<FinalSelectionModalProps> = React.memo(({
   open,
   onClose,
   state,
@@ -263,7 +263,7 @@ export const FinalSelectionModal: React.FC<FinalSelectionModalProps> = ({
             onClick={onClose}
             aria-label="Fechar"
             title="Fechar"
-            className="woodblock-btn px-2.5 py-1 bg-[#8B1E24] text-[#f3e8ff] text-xs font-extrabold cursor-pointer shrink-0"
+            className="woodblock-btn px-2.5 py-1 bg-[#8B1E24] text-[#f3e8ff] text-xs font-extrabold cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-[#C5A059] focus-visible:outline-offset-1"
           >
             ✕
           </button>
@@ -425,7 +425,7 @@ export const FinalSelectionModal: React.FC<FinalSelectionModalProps> = ({
       </div>
     </ManagedWindowPortal>
   );
-};
+});
 
 // ============================================================================
 // 3. KASUGAI CROW MISSIONS & DEMON SLAYER RANK PROGRESSION PANEL
@@ -436,7 +436,7 @@ interface KasugaiCrowModalProps {
   state: SlayerCorpsState;
 }
 
-export const KasugaiCrowModal: React.FC<KasugaiCrowModalProps> = ({
+export const KasugaiCrowModal: React.FC<KasugaiCrowModalProps> = React.memo(({
   open,
   onClose,
   state,
@@ -484,7 +484,7 @@ export const KasugaiCrowModal: React.FC<KasugaiCrowModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="woodblock-btn px-2.5 py-1 bg-[#18181b] text-[#f4f4f5] text-xs font-extrabold cursor-pointer shrink-0"
+            className="woodblock-btn px-2.5 py-1 bg-[#18181b] text-[#f4f4f5] text-xs font-extrabold cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-[#C5A059] focus-visible:outline-offset-1"
           >
             Dispensar Corvo
           </button>
@@ -637,4 +637,4 @@ export const KasugaiCrowModal: React.FC<KasugaiCrowModalProps> = ({
       </div>
     </ManagedWindowPortal>
   );
-};
+});

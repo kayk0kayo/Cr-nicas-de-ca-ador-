@@ -42,7 +42,7 @@ interface FlameRadialWheelProps {
   currentBreath: number;
 }
 
-export const FlameRadialWheel: React.FC<FlameRadialWheelProps> = ({
+export const FlameRadialWheel: React.FC<FlameRadialWheelProps> = React.memo(({
   visible,
   hoveredFormIndex,
   attributes,
@@ -196,7 +196,7 @@ export const FlameRadialWheel: React.FC<FlameRadialWheelProps> = ({
       </div>
     </div>
   );
-};
+});
 
 // ============================================================================
 // 2. PC KEYBOARD SKILL BAR (Keys 1..9)
@@ -210,7 +210,7 @@ interface FlamePcSkillBarProps {
   onTriggerForm: (formIndex: number) => void;
 }
 
-export const FlamePcSkillBar: React.FC<FlamePcSkillBarProps> = ({
+export const FlamePcSkillBar: React.FC<FlamePcSkillBarProps> = React.memo(({
   visible,
   attributes,
   cooldowns,
@@ -251,7 +251,7 @@ export const FlamePcSkillBar: React.FC<FlamePcSkillBarProps> = ({
                   )})`
             }
             onClick={() => onTriggerForm(form.index)}
-            className={`relative w-8 h-9 sm:w-9 sm:h-10 border flex flex-col items-center justify-center transition-transform cursor-pointer ${
+            className={`relative w-8 h-9 sm:w-9 sm:h-10 border flex flex-col items-center justify-center transition-transform cursor-pointer focus-visible:outline-2 focus-visible:outline-[#C5A059] focus-visible:outline-offset-1 ${
               isActive
                 ? 'bg-[#ea580c] border-[#fef08a] text-[#FEF9C3] scale-105'
                 : !unlocked
@@ -263,14 +263,14 @@ export const FlamePcSkillBar: React.FC<FlamePcSkillBarProps> = ({
                 : 'bg-[#1e1210] border-[#8B1E24] text-[#E6DCC8]/65'
             }`}
           >
-            <span className="text-[9px] font-black leading-none text-[#facc15]">
+            <span className="text-[9px] font-black font-mono-tabular leading-none text-[#facc15]">
               {form.pcKey}
             </span>
-            <span className="text-[8px] font-bold leading-tight mt-0.5 truncate max-w-[30px]">
+            <span className="text-[8px] font-bold font-mono-tabular leading-tight mt-0.5 truncate max-w-[30px]">
               {unlocked ? (form.isUltimate ? 'ULT' : `${form.index}ª`) : '🔒'}
             </span>
             {cd > 0.05 && (
-              <div className="absolute inset-0 bg-[#090B10]/85 flex items-center justify-center text-[9px] font-black text-[#fb923c]">
+              <div className="absolute inset-0 bg-[#090B10]/85 flex items-center justify-center text-[9px] font-black font-mono-tabular text-[#fb923c]">
                 {cd.toFixed(0)}
               </div>
             )}
@@ -279,7 +279,7 @@ export const FlamePcSkillBar: React.FC<FlamePcSkillBarProps> = ({
       })}
     </div>
   );
-};
+});
 
 // ============================================================================
 // 3. COMPACT FLAME TRIAL TRACKER HUD
@@ -290,7 +290,7 @@ interface FlameTrialTrackerProps {
   onDismiss?: () => void;
 }
 
-export const FlameTrialTracker: React.FC<FlameTrialTrackerProps> = ({
+export const FlameTrialTracker: React.FC<FlameTrialTrackerProps> = React.memo(({
   progress,
   learnedFlame,
   onDismiss,
@@ -322,7 +322,7 @@ export const FlameTrialTracker: React.FC<FlameTrialTrackerProps> = ({
               onClick={onDismiss}
               aria-label="Fechar"
               title="Fechar pop-up"
-              className="px-1 py-0.2 bg-[#8B1E24] hover:bg-[#a6262d] text-[#f8fafc] border border-[#121316] text-[9px] font-black leading-none cursor-pointer"
+              className="px-1 py-0.2 bg-[#8B1E24] hover:bg-[#a6262d] text-[#f8fafc] border border-[#121316] text-[9px] font-black leading-none cursor-pointer focus-visible:outline-2 focus-visible:outline-[#C5A059] focus-visible:outline-offset-1"
             >
               ✕
             </button>
@@ -340,7 +340,7 @@ export const FlameTrialTracker: React.FC<FlameTrialTrackerProps> = ({
       </div>
     </div>
   );
-};
+});
 
 // ============================================================================
 // 4. MESTRE DAS CHAMAS DIALOGUE & TRAINING MODAL
@@ -362,7 +362,7 @@ interface FlameMasterModalProps {
   onRevealEmmeiRuinHint?: () => void;
 }
 
-export const FlameMasterModal: React.FC<FlameMasterModalProps> = ({
+export const FlameMasterModal: React.FC<FlameMasterModalProps> = React.memo(({
   open,
   onClose,
   coins,
@@ -421,7 +421,7 @@ export const FlameMasterModal: React.FC<FlameMasterModalProps> = ({
             onClick={onClose}
             aria-label="Fechar"
             title="Fechar"
-            className="woodblock-btn px-2.5 py-1 bg-[#8B1E24] text-[#E6DCC8] text-xs font-extrabold cursor-pointer shrink-0"
+            className="woodblock-btn px-2.5 py-1 bg-[#8B1E24] text-[#E6DCC8] text-xs font-extrabold cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-[#C5A059] focus-visible:outline-offset-1"
           >
             ✕
           </button>
@@ -662,4 +662,4 @@ export const FlameMasterModal: React.FC<FlameMasterModalProps> = ({
       </div>
     </ManagedWindowPortal>
   );
-};
+});
