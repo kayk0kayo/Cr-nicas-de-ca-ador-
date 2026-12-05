@@ -1583,6 +1583,11 @@ export function createFlameCombatVfxSystem(scene: THREE.Scene): FlameCombatVfxSy
     slot.tintHex = tintHex;
   };
 
+  const _flameSlashEuler = new THREE.Euler(0, 0, 0, 'YXZ');
+  const _flameSlashQuat = new THREE.Quaternion();
+  const _flameSlashPt = new THREE.Vector3();
+  const _flameSlashTan = new THREE.Vector3();
+
   const emitBasicFlameSlash: FlameCombatVfxSystem['emitBasicFlameSlash'] = (
     origin,
     fwd,
@@ -1593,85 +1598,101 @@ export function createFlameCombatVfxSystem(scene: THREE.Scene): FlameCombatVfxSy
   ) => {
     const yaw = Math.atan2(fwd.x, fwd.z);
     const pose = computeComboSlashPose(comboStep, isHeavy);
-    const roll = pose.roll;
+    const baseYaw = yaw + pose.yawOffset;
     const sweepSign = pose.sweepDir;
     const normQuality: UkiyoeSlashQuality =
       quality === 'baixa' ? 'baixa' : quality === 'media' ? 'media' : 'alta';
 
-    // 1. Sculptural 3D Ukiyo-e Sumi-e Flame Brushstroke Arc (with combo-varied angle & animated brush sweep)
+    // 1. Sculptural 3D Ukiyo-e Sumi-e Living Flame Brushstroke Arcs (dual Normal + Additive layers)
     ukiyoeSlashPool.emitBasicSlash(origin, fwd, right, isHeavy, comboStep, normQuality);
 
+    const ox = origin.x + fwd.x * pose.forwardOffset;
+    const oy = origin.y + pose.yOffset;
+    const oz = origin.z + fwd.z * pose.forwardOffset;
+
+    _flameSlashEuler.set(pose.pitch, baseYaw, pose.roll, 'YXZ');
+    _flameSlashQuat.setFromEuler(_flameSlashEuler);
+
+    // 2. Blazing solar-orange crescent core wave reinforcing the slash weight & pulsing heat
+    if (quality !== 'baixa') {
+      spawnCrescent(
+        ox + fwd.x * 0.22,
+        oy,
+        oz + fwd.z * 0.22,
+        baseYaw - sweepSign * 0.16,
+        pose.roll,
+        pose.pitch,
+        pose.scale * 0.88,
+        pose.scale * 1.28,
+        pose.duration * 0.78,
+        sweepSign * 2.2,
+        isHeavy || comboStep === 4 ? 0xfde047 : 0xf97316,
+        fwd.x * (isHeavy ? 2.3 : 1.45),
+        fwd.z * (isHeavy ? 2.3 : 1.45),
+        0.12
+      );
+    }
+
     if (isHeavy || comboStep === 4) {
-      spawnDodgePlume(
-        origin.x + fwd.x * 1.7,
-        origin.y + 0.18,
-        origin.z + fwd.z * 1.7,
-        yaw + Math.PI * 0.5,
-        0.16,
-        0.62,
-        1.5,
-        0.38,
-        fwd.x * 2.8,
-        1.35,
-        fwd.z * 2.8,
-        0xfff5d6
+      spawnRing(
+        origin.x + fwd.x * 1.55,
+        origin.y + 0.22,
+        origin.z + fwd.z * 1.55,
+        0.44,
+        2.85,
+        0.36,
+        0xdc2626,
+        0,
+        0,
+        0.45,
+        4.6
       );
       spawnRing(
         origin.x + fwd.x * 1.55,
-        origin.y + 0.2,
+        origin.y + 0.34,
         origin.z + fwd.z * 1.55,
-        0.42,
-        2.6,
-        0.34,
-        0xf97316,
-        0,
-        0,
-        0.4,
-        4.2
+        0.32,
+        2.15,
+        0.28,
+        0xfde047,
+        pose.pitch * 0.5,
+        pose.roll * 0.35,
+        0.85,
+        -5.4
       );
     }
 
-    // Black-outlined scorched embers & hot sparks aligned along the combo cut plane
-    const outlinedCount = quality === 'baixa' ? 7 : isHeavy || comboStep === 4 ? 15 : 11;
-    const sinTilt = Math.sin(roll);
-    const cosTilt = Math.cos(roll);
-    for (let i = 0; i < outlinedCount; i++) {
-      const arcFrac = outlinedCount > 1 ? i / (outlinedCount - 1) - 0.5 : 0;
-      const lat = arcFrac * (isHeavy ? 2.4 : 1.95) * sweepSign;
-      const tiltY = -lat * sinTilt * 0.65;
-      const latHoriz = lat * cosTilt;
-      const tint = OUTLINED_EMBER_TINTS[i % OUTLINED_EMBER_TINTS.length];
-      spawnOutlinedEmber(
-        origin.x + fwd.x * (1.1 + Math.random() * 1.45) + right.x * latHoriz,
-        origin.y + pose.yOffset - 0.12 + tiltY + (Math.random() - 0.5) * 0.38,
-        origin.z + fwd.z * (1.1 + Math.random() * 1.45) + right.z * latHoriz,
-        fwd.x * (2.6 + Math.random() * 3.2) + right.x * (latHoriz * 1.35 + (Math.random() - 0.5) * 1.4),
-        1.1 + Math.random() * 2.4 + tiltY * 1.15,
-        fwd.z * (2.6 + Math.random() * 3.2) + right.z * (latHoriz * 1.35 + (Math.random() - 0.5) * 1.4),
-        (isHeavy ? 0.98 : 0.78) + Math.random() * 0.34,
-        0.34 + Math.random() * 0.24,
-        2.4,
-        tint
-      );
-    }
-
-    const sparkCount = quality === 'baixa' ? 8 : isHeavy || comboStep === 4 ? 22 : 14;
+    // 3. Swirling incandescent heat sparks tracing the exact 3D curved flame arc (no fire-symbol icons)
+    const arcSpan = Math.PI * (isHeavy || comboStep === 4 ? 1.18 : 1.02);
+    const radius = 1.95 * pose.scale;
+    const sparkCount = quality === 'baixa' ? 12 : isHeavy || comboStep === 4 ? 32 : 22;
     for (let i = 0; i < sparkCount; i++) {
-      const arcFrac = sparkCount > 1 ? i / (sparkCount - 1) - 0.5 : 0;
-      const lat = arcFrac * (isHeavy ? 2.3 : 1.85) * sweepSign;
-      const tiltY = -lat * sinTilt * 0.65;
-      const latHoriz = lat * cosTilt;
-      const spread = (Math.random() - 0.5) * 2.2;
+      const frac = sparkCount > 1 ? i / (sparkCount - 1) : 0.5;
+      const ang = (-0.58 + frac * 1.16) * arcSpan * sweepSign;
+      const r = radius * (0.62 + Math.random() * 0.54);
+      _flameSlashPt.set(Math.sin(ang) * r, (Math.random() - 0.5) * 0.42, Math.cos(ang) * r);
+      _flameSlashPt.applyQuaternion(_flameSlashQuat);
+
+      _flameSlashTan.set(
+        Math.cos(ang) * sweepSign * 3.1 + Math.sin(ang) * 2.4,
+        1.1 + Math.random() * 2.2,
+        -Math.sin(ang) * sweepSign * 3.1 + Math.cos(ang) * 2.4
+      );
+      _flameSlashTan.applyQuaternion(_flameSlashQuat);
+
       spawnEmber(
-        origin.x + fwd.x * (0.9 + Math.random() * 1.85) + right.x * latHoriz,
-        origin.y + pose.yOffset - 0.14 + tiltY + (Math.random() - 0.5) * 0.46,
-        origin.z + fwd.z * (0.9 + Math.random() * 1.85) + right.z * latHoriz,
-        fwd.x * (3.0 + Math.random() * 3.8) + right.x * (latHoriz * 1.2 + spread * 0.6),
-        1.4 + Math.random() * 3.2 + tiltY * 1.0,
-        fwd.z * (3.0 + Math.random() * 3.8) + right.z * (latHoriz * 1.2 + spread * 0.6),
-        isHeavy ? 1.15 : 0.85,
-        0.34 + Math.random() * 0.34,
-        2.3
+        ox + _flameSlashPt.x,
+        Math.max(origin.y + 0.1, oy + _flameSlashPt.y),
+        oz + _flameSlashPt.z,
+        _flameSlashTan.x + fwd.x * 2.0 + (Math.random() - 0.5) * 1.4,
+        1.5 + Math.random() * 3.0 + _flameSlashTan.y * 0.35,
+        _flameSlashTan.z + fwd.z * 2.0 + (Math.random() - 0.5) * 1.4,
+        (isHeavy || comboStep === 4 ? 1.24 : 0.94) + Math.random() * 0.32,
+        0.34 + Math.random() * 0.36,
+        2.7,
+        sweepSign * (2.6 + Math.random() * 2.2),
+        ox,
+        oz
       );
     }
   };
@@ -1682,42 +1703,25 @@ export function createFlameCombatVfxSystem(scene: THREE.Scene): FlameCombatVfxSy
   ) => {
     const normQuality: UkiyoeSlashQuality =
       quality === 'baixa' ? 'baixa' : quality === 'media' ? 'media' : 'alta';
-    // Crisp Kimetsu no Yaiba fiery golden-white spiky contact starburst right on impact!
-    ukiyoeSlashPool.emitImpactStarburst(pos, 1.14, normQuality);
-    spawnRing(pos.x, pos.y, pos.z, 0.35, 2.45, 0.34, 0xf97316, Math.random() * 0.4, Math.random() * 0.4, 1.4, 4.8);
-    spawnRing(pos.x, pos.y + 0.12, pos.z, 0.25, 1.8, 0.28, 0xfef08a, -0.25, 0.25, 1.8, -5.2);
-    spawnDodgePlume(pos.x, pos.y - 0.25, pos.z, Math.random() * Math.PI * 2, 0.16, 0.52, 1.25, 0.34, 0, 1.65, 0, 0xfff5d6);
-    const outlinedImpact = quality === 'baixa' ? 4 : 8;
-    for (let i = 0; i < outlinedImpact; i++) {
-      const a = (i / outlinedImpact) * Math.PI * 2 + Math.random() * 0.5;
-      const spd = 2.6 + Math.random() * 4.0;
-      spawnOutlinedEmber(
-        pos.x,
-        pos.y,
-        pos.z,
-        Math.cos(a) * spd,
-        1.8 + Math.random() * 3.4,
-        Math.sin(a) * spd,
-        0.74 + Math.random() * 0.38,
-        0.32 + Math.random() * 0.22,
-        2.6,
-        OUTLINED_EMBER_TINTS[i % OUTLINED_EMBER_TINTS.length]
-      );
-    }
-    const count = quality === 'baixa' ? 10 : 20;
+    // Crisp Kimetsu no Yaiba fiery crimson-orange-gold spiky contact starburst right on impact!
+    ukiyoeSlashPool.emitImpactStarburst(pos, 1.22, normQuality);
+    spawnRing(pos.x, pos.y, pos.z, 0.38, 2.75, 0.34, 0xdc2626, Math.random() * 0.45, Math.random() * 0.45, 1.4, 5.2);
+    spawnRing(pos.x, pos.y + 0.12, pos.z, 0.28, 2.1, 0.28, 0xf97316, -0.35, 0.3, 1.8, -5.8);
+    spawnRing(pos.x, pos.y + 0.18, pos.z, 0.2, 1.55, 0.22, 0xfef08a, 0.25, -0.25, 2.1, 6.4);
+    const count = quality === 'baixa' ? 14 : 28;
     for (let i = 0; i < count; i++) {
       const a = Math.random() * Math.PI * 2;
-      const spd = 2.4 + Math.random() * 5.0;
+      const spd = 2.6 + Math.random() * 5.4;
       spawnEmber(
         pos.x,
         pos.y,
         pos.z,
         Math.cos(a) * spd,
-        2.0 + Math.random() * 4.6,
+        2.2 + Math.random() * 4.8,
         Math.sin(a) * spd,
-        1.1 + Math.random() * 0.72,
+        1.15 + Math.random() * 0.78,
         0.38 + Math.random() * 0.38,
-        2.4
+        2.6
       );
     }
   };

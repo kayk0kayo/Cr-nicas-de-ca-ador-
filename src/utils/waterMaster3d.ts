@@ -1510,6 +1510,11 @@ export function createWaterCombatVfxSystem(scene: THREE.Scene): WaterCombatVfxSy
     slot.mesh.visible = true;
   };
 
+  const _waterSlashEuler = new THREE.Euler(0, 0, 0, 'YXZ');
+  const _waterSlashQuat = new THREE.Quaternion();
+  const _waterSlashPt = new THREE.Vector3();
+  const _waterSlashTan = new THREE.Vector3();
+
   const emitBasicWaterSlash: WaterCombatVfxSystem['emitBasicWaterSlash'] = (
     origin,
     fwd,
@@ -1520,89 +1525,99 @@ export function createWaterCombatVfxSystem(scene: THREE.Scene): WaterCombatVfxSy
   ) => {
     const yaw = Math.atan2(fwd.x, fwd.z);
     const pose = computeComboSlashPose(comboStep, isHeavy);
-    const roll = pose.roll;
+    const baseYaw = yaw + pose.yawOffset;
     const sweepSign = pose.sweepDir;
     const normQuality: UkiyoeSlashQuality =
       quality === 'baixa' ? 'baixa' : quality === 'media' ? 'media' : 'alta';
 
-    // 1. Sculptural 3D Ukiyo-e Sumi-e Water Brushstroke Arc (with combo-varied angle & animated brush sweep)
+    // 1. Sculptural 3D Ukiyo-e Sumi-e Fluid Wave & Whirlpool Brushstroke Arcs (Normal + Additive layers)
     ukiyoeSlashPool.emitBasicSlash(origin, fwd, right, isHeavy, comboStep, normQuality);
 
+    const ox = origin.x + fwd.x * pose.forwardOffset;
+    const oy = origin.y + pose.yOffset;
+    const oz = origin.z + fwd.z * pose.forwardOffset;
+
+    _waterSlashEuler.set(pose.pitch, baseYaw, pose.roll, 'YXZ');
+    _waterSlashQuat.setFromEuler(_waterSlashEuler);
+
+    // 2. Swirling whirlpool ripple ring tilted into the slash plane for unmistakable fluid vortex momentum
+    if (quality !== 'baixa') {
+      spawnRing(
+        ox + fwd.x * 0.45,
+        oy - 0.08,
+        oz + fwd.z * 0.45,
+        0.48 * pose.scale,
+        2.05 * pose.scale,
+        pose.duration * 0.78,
+        0x22d3ee,
+        pose.pitch * 0.55,
+        pose.roll * 0.45,
+        0.24,
+        sweepSign * 5.6
+      );
+    }
+
     if (isHeavy || comboStep === 4) {
-      spawnDodgePlume(
-        origin.x + fwd.x * 1.7,
-        origin.y + 0.22,
-        origin.z + fwd.z * 1.7,
-        yaw + Math.PI * 0.5,
-        0.16,
-        0.58,
-        1.42,
-        0.38,
-        fwd.x * 2.6,
-        1.15,
-        fwd.z * 2.6,
-        0xe0f2fe
+      spawnRing(
+        origin.x + fwd.x * 1.55,
+        origin.y + 0.2,
+        origin.z + fwd.z * 1.55,
+        0.42,
+        2.85,
+        0.36,
+        0x0284c7,
+        0,
+        0,
+        0.34,
+        4.8
       );
       spawnRing(
-        origin.x + fwd.x * 1.5,
-        origin.y + 0.2,
-        origin.z + fwd.z * 1.5,
-        0.4,
-        2.5,
-        0.34,
-        0x38bdf8,
-        0,
-        0,
+        origin.x + fwd.x * 1.55,
+        origin.y + 0.34,
+        origin.z + fwd.z * 1.55,
         0.3,
-        4.0
+        2.1,
+        0.28,
+        0xe0f2fe,
+        pose.pitch * 0.45,
+        pose.roll * 0.35,
+        0.55,
+        -5.8
       );
     }
 
-    // Black-outlined Ukiyo-e water splashes & velocity-stretched droplets aligned with the combo slash angle
-    const outlinedCount = quality === 'baixa' ? 7 : isHeavy || comboStep === 4 ? 15 : 11;
-    const sinTilt = Math.sin(roll);
-    const cosTilt = Math.cos(roll);
-    for (let i = 0; i < outlinedCount; i++) {
-      const arcFrac = outlinedCount > 1 ? i / (outlinedCount - 1) - 0.5 : 0;
-      const lat = arcFrac * (isHeavy ? 2.4 : 1.95) * sweepSign;
-      const tiltY = -lat * sinTilt * 0.65;
-      const latHoriz = lat * cosTilt;
-      const tint = OUTLINED_WATER_TINTS[i % OUTLINED_WATER_TINTS.length];
-      spawnOutlinedWaterParticle(
-        origin.x + fwd.x * (1.1 + Math.random() * 1.45) + right.x * latHoriz,
-        origin.y + pose.yOffset - 0.12 + tiltY + (Math.random() - 0.5) * 0.38,
-        origin.z + fwd.z * (1.1 + Math.random() * 1.45) + right.z * latHoriz,
-        fwd.x * (2.6 + Math.random() * 3.4) + right.x * (latHoriz * 1.35 + (Math.random() - 0.5) * 1.4),
-        1.0 + Math.random() * 2.4 + tiltY * 1.2,
-        fwd.z * (2.6 + Math.random() * 3.4) + right.z * (latHoriz * 1.35 + (Math.random() - 0.5) * 1.4),
-        (isHeavy ? 0.98 : 0.78) + Math.random() * 0.34,
-        0.34 + Math.random() * 0.24,
-        6.8,
-        tint
-      );
-    }
-
-    const count = quality === 'baixa' ? 10 : isHeavy || comboStep === 4 ? 26 : 16;
+    // 3. Sleek swirling velocity-stretched fluid current trails tracing the curved wave arc (no water-drop icons)
+    const arcSpan = Math.PI * (isHeavy || comboStep === 4 ? 1.18 : 1.02);
+    const radius = 1.95 * pose.scale;
+    const count = quality === 'baixa' ? 12 : isHeavy || comboStep === 4 ? 30 : 20;
     for (let i = 0; i < count; i++) {
-      const arcFrac = count > 1 ? i / (count - 1) - 0.5 : 0;
-      const lat = arcFrac * (isHeavy ? 2.5 : 2.0) * sweepSign;
-      const tiltY = -lat * sinTilt * 0.7;
-      const latHoriz = lat * cosTilt;
-      const spread = (Math.random() - 0.5) * 2.2;
+      const frac = count > 1 ? i / (count - 1) : 0.5;
+      const ang = (-0.58 + frac * 1.16) * arcSpan * sweepSign;
+      const r = radius * (0.64 + Math.random() * 0.54);
+      _waterSlashPt.set(Math.sin(ang) * r, (Math.random() - 0.5) * 0.42, Math.cos(ang) * r);
+      _waterSlashPt.applyQuaternion(_waterSlashQuat);
+
+      _waterSlashTan.set(
+        Math.cos(ang) * sweepSign * 3.4 + Math.sin(ang) * 2.5,
+        1.0 + Math.random() * 2.0,
+        -Math.sin(ang) * sweepSign * 3.4 + Math.cos(ang) * 2.5
+      );
+      _waterSlashTan.applyQuaternion(_waterSlashQuat);
+
       spawnDrop(
-        origin.x + fwd.x * (0.95 + Math.random() * 1.75) + right.x * latHoriz,
-        origin.y + pose.yOffset - 0.1 + tiltY + (Math.random() - 0.5) * 0.48,
-        origin.z + fwd.z * (0.95 + Math.random() * 1.75) + right.z * latHoriz,
-        fwd.x * (3.4 + Math.random() * 4.4) + right.x * (latHoriz * 1.4 + spread * 0.55),
-        1.4 + Math.random() * 3.2 + tiltY * 1.1,
-        fwd.z * (3.4 + Math.random() * 4.4) + right.z * (latHoriz * 1.4 + spread * 0.55),
-        (isHeavy ? 1.3 : 1.0) + Math.random() * 0.4,
-        0.34 + Math.random() * 0.3,
-        10.5,
-        0,
-        origin.x,
-        origin.z,
-        2.35
+        ox + _waterSlashPt.x,
+        Math.max(origin.y + 0.1, oy + _waterSlashPt.y),
+        oz + _waterSlashPt.z,
+        _waterSlashTan.x + fwd.x * 2.2 + (Math.random() - 0.5) * 1.3,
+        1.3 + Math.random() * 2.8 + _waterSlashTan.y * 0.4,
+        _waterSlashTan.z + fwd.z * 2.2 + (Math.random() - 0.5) * 1.3,
+        (isHeavy || comboStep === 4 ? 0.92 : 0.72) + Math.random() * 0.28,
+        0.32 + Math.random() * 0.28,
+        9.4,
+        sweepSign * (3.4 + Math.random() * 2.4),
+        ox,
+        oz,
+        3.25
       );
     }
   };
@@ -1613,44 +1628,29 @@ export function createWaterCombatVfxSystem(scene: THREE.Scene): WaterCombatVfxSy
   ) => {
     const normQuality: UkiyoeSlashQuality =
       quality === 'baixa' ? 'baixa' : quality === 'media' ? 'media' : 'alta';
-    // Crisp Kimetsu no Yaiba golden-white spiky contact starburst right on impact!
-    ukiyoeSlashPool.emitImpactStarburst(pos, 1.08, normQuality);
-    spawnRing(pos.x, pos.y, pos.z, 0.35, 2.45, 0.32, 0x38bdf8, Math.random() * 0.3, Math.random() * 0.3, 1.0, 4.4);
-    const outlinedImpact = quality === 'baixa' ? 4 : 7;
-    for (let i = 0; i < outlinedImpact; i++) {
-      const a = (i / outlinedImpact) * Math.PI * 2 + Math.random() * 0.5;
-      const spd = 2.6 + Math.random() * 3.8;
-      spawnOutlinedWaterParticle(
-        pos.x,
-        pos.y,
-        pos.z,
-        Math.cos(a) * spd,
-        1.6 + Math.random() * 3.2,
-        Math.sin(a) * spd,
-        0.72 + Math.random() * 0.36,
-        0.3 + Math.random() * 0.2,
-        7.5,
-        OUTLINED_WATER_TINTS[i % OUTLINED_WATER_TINTS.length]
-      );
-    }
-    const count = quality === 'baixa' ? 7 : 14;
+    // Crisp Kimetsu no Yaiba deep-blue/cyan/foamy-white spiky contact starburst right on impact!
+    ukiyoeSlashPool.emitImpactStarburst(pos, 1.18, normQuality);
+    spawnRing(pos.x, pos.y, pos.z, 0.38, 2.75, 0.34, 0x0284c7, Math.random() * 0.35, Math.random() * 0.35, 1.0, 4.8);
+    spawnRing(pos.x, pos.y + 0.12, pos.z, 0.26, 2.05, 0.28, 0x22d3ee, -0.32, 0.28, 1.35, -5.6);
+    spawnRing(pos.x, pos.y + 0.18, pos.z, 0.18, 1.48, 0.22, 0xf0f9ff, 0.24, -0.24, 1.65, 6.2);
+    const count = quality === 'baixa' ? 12 : 24;
     for (let i = 0; i < count; i++) {
       const a = Math.random() * Math.PI * 2;
-      const spd = 2.4 + Math.random() * 4.8;
+      const spd = 2.8 + Math.random() * 5.4;
       spawnDrop(
         pos.x,
         pos.y,
         pos.z,
         Math.cos(a) * spd,
-        1.9 + Math.random() * 4.2,
+        2.1 + Math.random() * 4.4,
         Math.sin(a) * spd,
-        1.0 + Math.random() * 0.55,
-        0.34 + Math.random() * 0.28,
-        11.2,
-        0,
+        0.82 + Math.random() * 0.42,
+        0.32 + Math.random() * 0.28,
+        10.4,
+        (i % 2 === 0 ? 1 : -1) * 2.4,
         pos.x,
         pos.z,
-        2.3
+        3.15
       );
     }
   };

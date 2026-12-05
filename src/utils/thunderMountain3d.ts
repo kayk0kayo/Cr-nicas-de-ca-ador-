@@ -2773,7 +2773,7 @@ export function createThunderCombatVfxSystem(scene: THREE.Scene): ThunderCombatV
     }
 
     // 2. Electric yellow, light sky-blue & blinding white sparks bursting along the exact combo cut plane
-    const sparkCount = Math.max(6, Math.round((isHeavy || comboStep === 4 ? 26 : 16) * q));
+    const sparkCount = Math.max(4, Math.round((isHeavy || comboStep === 4 ? 14 : 9) * q));
     const sinTilt = Math.sin(roll);
     const cosTilt = Math.cos(roll);
     for (let i = 0; i < sparkCount; i++) {
@@ -2798,28 +2798,27 @@ export function createThunderCombatVfxSystem(scene: THREE.Scene): ThunderCombatV
       );
     }
 
-    // 3. Curved 3D Crackling Lightning Arcs tracing the exact tilted slash curve + branching forks!
+    // 3. Focused Curved 3D Crackling Lightning Arc tracing the exact tilted slash curve
     const anchorX = origin.x + forwardDir.x * pose.forwardOffset;
     const anchorY = origin.y + pose.yOffset;
     const anchorZ = origin.z + forwardDir.z * pose.forwardOffset;
-    const curvedArcCount = q >= 0.9 ? (isHeavy || comboStep === 4 ? 4 : 3) : 1;
-    const segCount = q >= 0.9 ? 6 : 4;
-    const halfSpan = Math.PI * 0.58;
+    const curvedArcCount = q >= 0.9 ? (isHeavy || comboStep === 4 ? 2 : 1) : 1;
+    const segCount = q >= 0.9 ? 5 : 4;
+    const halfSpan = Math.PI * 0.56;
 
     for (let b = 0; b < curvedArcCount; b++) {
-      const radBase = (1.58 + b * 0.24) * pose.scale;
-      const pitchOff = b === 0 ? 0 : (b % 2 === 0 ? 1 : -1) * 0.09;
-      const rollOff = b === 0 ? 0 : (b % 2 === 0 ? -1 : 1) * 0.14;
+      const radBase = (1.6 + b * 0.24) * pose.scale;
+      const pitchOff = b === 0 ? 0 : -0.09;
+      const rollOff = b === 0 ? 0 : 0.13;
       _slashEuler.set(pose.pitch + pitchOff, baseYaw, pose.roll + rollOff, 'YXZ');
       _tmpQuat.setFromEuler(_slashEuler);
 
-      // Alternate luminous yellow->white and light sky-blue->white layered crackling arcs
-      const outerColor =
-        b === 0 ? 0xfde047 : b === 1 ? 0x7dd3fc : b === 2 ? 0xfef08a : 0xbae6fd;
+      // Luminous yellow->white primary arc and optional light sky-blue->white finisher accent arc
+      const outerColor = b === 0 ? (comboStep % 2 === 0 ? 0x7dd3fc : 0xfde047) : 0x7dd3fc;
       const innerColor = 0xffffff;
-      const thickness = (b === 0 ? 0.52 : 0.36) * (isHeavy || comboStep === 4 ? 1.22 : 1.0);
-      const jaggedAmp = 0.2 + b * 0.045;
-      const maxAge = 0.22 + b * 0.03;
+      const thickness = (b === 0 ? 0.46 : 0.32) * (isHeavy || comboStep === 4 ? 1.18 : 1.0);
+      const jaggedAmp = 0.19 + b * 0.04;
+      const maxAge = 0.2 + b * 0.025;
 
       let prevX = 0;
       let prevY = 0;
@@ -2832,8 +2831,8 @@ export function createThunderCombatVfxSystem(scene: THREE.Scene): ThunderCombatV
         const f = s / segCount;
         const env = Math.sin(f * Math.PI);
         const angle = (-halfSpan + f * halfSpan * 2.0) * sweepSign;
-        const rad = radBase + (s > 0 && s < segCount ? (Math.random() - 0.5) * jaggedAmp * 1.45 * env : 0);
-        const yLocal = (s > 0 && s < segCount ? (Math.random() - 0.5) * jaggedAmp * 1.65 * env : 0) + (b - 1) * 0.08;
+        const rad = radBase + (s > 0 && s < segCount ? (Math.random() - 0.5) * jaggedAmp * 1.4 * env : 0);
+        const yLocal = (s > 0 && s < segCount ? (Math.random() - 0.5) * jaggedAmp * 1.55 * env : 0) + b * 0.08;
 
         _tmpA.set(Math.sin(angle) * rad, yLocal, Math.cos(angle) * rad);
         _tmpA.applyQuaternion(_tmpQuat);
@@ -2857,7 +2856,7 @@ export function createThunderCombatVfxSystem(scene: THREE.Scene): ThunderCombatV
             thickness,
             maxAge,
             outerColor,
-            jaggedAmp * 0.32
+            jaggedAmp * 0.3
           );
           // Intense blazing pure-white inner lightning core
           spawnThickBeamSegment(
@@ -2867,19 +2866,19 @@ export function createThunderCombatVfxSystem(scene: THREE.Scene): ThunderCombatV
             wx,
             wy,
             wz,
-            thickness * 0.52,
-            maxAge * 0.92,
+            thickness * 0.5,
+            maxAge * 0.9,
             innerColor,
-            jaggedAmp * 0.22
+            jaggedAmp * 0.2
           );
 
-          // Crisp outward branching fork snapping off alternating bends
-          if (q >= 0.8 && b < 2 && s % 2 === 0 && s < segCount) {
-            const forkRad = rad + 0.42 + Math.random() * 0.42;
-            const forkAngle = angle + (Math.random() - 0.35) * 0.38 * sweepSign;
+          // Single crisp outward branching fork snapping off the slash apex
+          if (q >= 0.85 && b === 0 && s === Math.floor(segCount * 0.5)) {
+            const forkRad = rad + 0.4 + Math.random() * 0.35;
+            const forkAngle = angle + (Math.random() - 0.35) * 0.34 * sweepSign;
             _tmpB.set(
               Math.sin(forkAngle) * forkRad,
-              yLocal + (Math.random() - 0.5) * 0.48,
+              yLocal + (Math.random() - 0.5) * 0.42,
               Math.cos(forkAngle) * forkRad
             );
             _tmpB.applyQuaternion(_tmpQuat);
@@ -2893,12 +2892,11 @@ export function createThunderCombatVfxSystem(scene: THREE.Scene): ThunderCombatV
               fx,
               fy,
               fz,
-              thickness * 0.48,
-              maxAge * 0.85,
-              b === 0 ? 0x7dd3fc : 0xfde047,
+              thickness * 0.44,
+              maxAge * 0.82,
+              outerColor === 0xfde047 ? 0x7dd3fc : 0xfde047,
               0.08
             );
-            spawnBoltBetween(wx, wy, wz, fx, fy, fz, 0.16, 0.18, 0.06, 'white_scribble');
           }
         }
 
@@ -2907,32 +2905,22 @@ export function createThunderCombatVfxSystem(scene: THREE.Scene): ThunderCombatV
         prevZ = wz;
       }
 
-      // Razor-fine crackling anime filament & white scribble lightning across the slash chord
-      spawnBoltBetween(firstX, firstY, firstZ, prevX, prevY, prevZ, 0.38, 0.24, 0.24, 'yellow_blue');
+      // Single crisp crackling filament across the primary slash chord
       if (b === 0) {
-        spawnBoltBetween(
-          firstX,
-          firstY + 0.06,
-          firstZ,
-          prevX,
-          prevY + 0.06,
-          prevZ,
-          0.42,
-          0.22,
-          0.28,
-          'white_scribble'
-        );
-        spawnSumiEZigZagSpark(
-          firstX,
-          firstY + 0.08,
-          firstZ,
-          prevX,
-          prevY + 0.08,
-          prevZ,
-          1.05,
-          0.24,
-          0.08
-        );
+        spawnBoltBetween(firstX, firstY, firstZ, prevX, prevY, prevZ, 0.32, 0.2, 0.2, 'yellow_blue');
+        if (isHeavy || comboStep === 4) {
+          spawnSumiEZigZagSpark(
+            firstX,
+            firstY + 0.08,
+            firstZ,
+            prevX,
+            prevY + 0.08,
+            prevZ,
+            0.95,
+            0.22,
+            0.08
+          );
+        }
       }
     }
   };
@@ -2956,33 +2944,33 @@ export function createThunderCombatVfxSystem(scene: THREE.Scene): ThunderCombatV
         ? 'baixa'
         : 'alta';
     // Crisp Kimetsu no Yaiba electric golden-white spiky contact starburst right on impact!
-    ukiyoeSlashPool.emitImpactStarburst(hitPos, 1.12, normQuality);
+    ukiyoeSlashPool.emitImpactStarburst(hitPos, 1.08, normQuality);
 
-    // 1. Burst of yellow, electric-blue, white & ink-black thunder sparks on impact
-    const sparkCount = Math.max(6, Math.round(18 * q));
+    // 1. Burst of yellow, electric-blue & white thunder sparks on impact
+    const sparkCount = Math.max(4, Math.round(10 * q));
     for (let i = 0; i < sparkCount; i++) {
       const ang = Math.random() * Math.PI * 2;
-      const spd = 2.8 + Math.random() * 6.5;
+      const spd = 2.6 + Math.random() * 5.6;
       spawnSpark(
-        hitPos.x + (Math.random() - 0.5) * 0.4,
-        hitPos.y + (Math.random() - 0.5) * 0.6,
-        hitPos.z + (Math.random() - 0.5) * 0.4,
+        hitPos.x + (Math.random() - 0.5) * 0.36,
+        hitPos.y + (Math.random() - 0.5) * 0.52,
+        hitPos.z + (Math.random() - 0.5) * 0.36,
         Math.cos(ang) * spd,
-        2.0 + Math.random() * 5.2,
+        1.8 + Math.random() * 4.5,
         Math.sin(ang) * spd,
-        0.26 + Math.random() * 0.24,
-        0.85 + Math.random() * 1.1,
+        0.24 + Math.random() * 0.2,
+        0.8 + Math.random() * 0.95,
         pickThunderSparkColor()
       );
     }
 
-    // 2. Jumping lightning arcs + traditional Sumi-e white zig-zag brush scribble sparks on impact
-    const hopCount = Math.max(2, Math.round(5 * q));
+    // 2. Clean jumping lightning arcs leaping off the impact point
+    const hopCount = Math.max(1, Math.round(2 * q));
     for (let h = 0; h < hopCount; h++) {
-      const ang = (h / hopCount) * Math.PI * 2 + Math.random() * 0.65;
-      const dist = 1.15 + Math.random() * 1.85;
+      const ang = (h / hopCount) * Math.PI * 2 + Math.random() * 0.85;
+      const dist = 1.05 + Math.random() * 1.45;
       const endX = hitPos.x + Math.cos(ang) * dist;
-      const endY = hitPos.y + (Math.random() - 0.35) * 1.45;
+      const endY = hitPos.y + (Math.random() - 0.35) * 1.25;
       const endZ = hitPos.z + Math.sin(ang) * dist;
       spawnBoltBetween(
         hitPos.x,
@@ -2991,56 +2979,27 @@ export function createThunderCombatVfxSystem(scene: THREE.Scene): ThunderCombatV
         endX,
         endY,
         endZ,
-        0.44,
-        0.24 + Math.random() * 0.1,
-        0.55 + Math.random() * 0.55
+        0.38,
+        0.22 + Math.random() * 0.08,
+        0.45 + Math.random() * 0.4
       );
-      // White Sumi-e brush scribble zig-zag spark snapping out from the impact point
-      if (h < Math.max(2, Math.round(4 * q))) {
+      if (h === 0) {
         spawnSumiEZigZagSpark(
-          hitPos.x + (Math.random() - 0.5) * 0.18,
-          hitPos.y + (Math.random() - 0.5) * 0.2,
-          hitPos.z + (Math.random() - 0.5) * 0.18,
-          endX,
-          endY + 0.1,
-          endZ,
-          0.95 + Math.random() * 0.45,
-          0.22 + Math.random() * 0.08,
-          0.08
-        );
-        spawnBoltBetween(
-          hitPos.x,
-          hitPos.y + 0.06,
-          hitPos.z,
+          hitPos.x + (Math.random() - 0.5) * 0.16,
+          hitPos.y + (Math.random() - 0.5) * 0.18,
+          hitPos.z + (Math.random() - 0.5) * 0.16,
           endX,
           endY + 0.08,
           endZ,
-          0.48,
-          0.22,
-          0.42,
-          'white_scribble'
-        );
-      }
-      // Secondary rebound hop!
-      if (q >= 0.85 && h < 2) {
-        const ang2 = ang + (Math.random() - 0.5) * 1.4;
-        const dist2 = 0.8 + Math.random() * 1.1;
-        spawnBoltBetween(
-          endX,
-          endY,
-          endZ,
-          endX + Math.cos(ang2) * dist2,
-          Math.max(0.2, endY - 0.4 + Math.random() * 0.9),
-          endZ + Math.sin(ang2) * dist2,
-          0.32,
-          0.22,
-          0.38
+          0.9,
+          0.2,
+          0.08
         );
       }
     }
 
     // 3. Chain jumping arcs directly to nearby enemies within 5.5m
-    const maxChains = Math.min(3, nearbyTargetPositions.length);
+    const maxChains = Math.min(2, nearbyTargetPositions.length);
     for (let c = 0; c < maxChains; c++) {
       const nt = nearbyTargetPositions[c];
       spawnBoltBetween(
@@ -3050,13 +3009,10 @@ export function createThunderCombatVfxSystem(scene: THREE.Scene): ThunderCombatV
         nt.x,
         nt.y,
         nt.z,
-        0.52,
-        0.28,
-        0.65
+        0.44,
+        0.24,
+        0.52
       );
-      if (c === 0) {
-        spawnSumiEZigZagSpark(hitPos.x, hitPos.y, hitPos.z, nt.x, nt.y, nt.z, 1.05, 0.25, 0.1);
-      }
     }
   };
 

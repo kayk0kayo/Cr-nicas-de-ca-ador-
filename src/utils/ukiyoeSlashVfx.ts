@@ -399,164 +399,290 @@ function createUkiyoeRibbonTexture(style: UkiyoeBreathingStyle): THREE.CanvasTex
   };
 
   if (style === 'water') {
+    // 0. Luminous deep-blue & cyan aquatic spray halo behind the cutting silhouette
+    ctx.save();
+    traceMainRibbon(-12, -12);
+    ctx.shadowColor = '#0ea5e9';
+    ctx.shadowBlur = 18;
+    ctx.fillStyle = 'rgba(14, 165, 233, 0.24)';
+    ctx.fill();
+    ctx.restore();
+
     // 1. Bold pitch-black sumi-e ink outer silhouette
     traceMainRibbon(-5, -5);
-    ctx.fillStyle = '#050911';
+    ctx.fillStyle = '#040914';
     ctx.fill();
 
-    // 2. Base deep Prussian blue water body
+    // 2. Rich deep ocean Prussian-blue -> royal cobalt -> luminous cyan water body
     traceMainRibbon(4, 4);
     const baseGrad = ctx.createLinearGradient(0, 0, W, 0);
     baseGrad.addColorStop(0.0, '#082f49');
-    baseGrad.addColorStop(0.32, '#0369a1');
-    baseGrad.addColorStop(0.72, '#0284c7');
-    baseGrad.addColorStop(1.0, '#0ea5e9');
+    baseGrad.addColorStop(0.24, '#0c4a6e');
+    baseGrad.addColorStop(0.54, '#0284c7');
+    baseGrad.addColorStop(0.82, '#06b6d4');
+    baseGrad.addColorStop(1.0, '#67e8f9');
     ctx.fillStyle = baseGrad;
     ctx.fill();
 
-    // 3. Multi-layered Ukiyo-e painted ribbons clipped inside the black outline
+    // 3. Multi-layered Ukiyo-e painted currents & whirlpool eddies clipped inside the black outline
     ctx.save();
     traceMainRibbon(5, 5);
     ctx.clip();
 
-    // Vivid turquoise / cyan upper wave stripe (matching reference image!)
-    drawFlowBand(0.06, 0.3, '#22d3ee', 4.5, 5.5, 0.2);
-    // Pure white painted Ukiyo-e streak
-    drawFlowBand(0.28, 0.42, '#ffffff', 4.5, 5.5, 0.35);
-    // Deep cobalt shadow channel for dramatic anime contrast
-    drawFlowBand(0.42, 0.56, '#075985', 4.5, 5.0, 0.5);
-    // Second vivid aqua/cyan ribbon
-    drawFlowBand(0.54, 0.74, '#06b6d4', 5.0, 5.0, 0.8);
-    // Crisp white inner crest stripe
-    drawFlowBand(0.73, 0.85, '#f0f9ff', 5.0, 4.5, 1.0);
-    // Deep indigo ink-shaded lower trim
-    drawFlowBand(0.85, 1.0, '#0c4a6e', 4.0, 4.0, 1.2);
+    // Luminous foamy-cyan outer cutting surge
+    drawFlowBand(0.02, 0.24, '#38bdf8', 5.2, 6.2, 0.15);
+    // Crisp gleaming white seafoam surge band
+    drawFlowBand(0.21, 0.35, '#ffffff', 5.2, 6.0, 0.32);
+    // Deep Prussian-blue ocean trough for high anime contrast
+    drawFlowBand(0.35, 0.52, '#075985', 4.8, 5.5, 0.55);
+    // Electric turquoise-cyan current channel
+    drawFlowBand(0.50, 0.70, '#22d3ee', 5.4, 5.6, 0.82);
+    // Bright aqua-white foaming crest ribbon
+    drawFlowBand(0.69, 0.82, '#e0f2fe', 5.0, 5.0, 1.04);
+    // Deep midnight-blue abyssal lower trim
+    drawFlowBand(0.82, 1.0, '#082f49', 4.2, 4.4, 1.25);
 
-    // Razor-sharp black sumi-e calligraphy divider lines between the colored bands!
-    drawInkFlowLine(0.28, 5.2, '#050911', 4.5, 5.5, 0.3, 44, W - 36);
-    drawInkFlowLine(0.42, 4.6, '#050911', 4.5, 5.2, 0.45, 78, W - 26);
-    drawInkFlowLine(0.56, 4.4, '#050911', 5.0, 5.0, 0.75, 58, W - 44);
-    drawInkFlowLine(0.73, 5.0, '#050911', 5.0, 4.5, 0.95, 96, W - 30);
-    drawInkFlowLine(0.86, 3.8, '#050911', 4.0, 4.0, 1.15, 140, W - 54);
+    // Sculpted Hokusai / Kimetsu whirlpool eddies nested inside the flowing current!
+    const drawWaterWhirlpool = (wx: number, wy: number, r: number, dir: number) => {
+      ctx.save();
+      ctx.translate(wx, wy);
+      ctx.scale(dir, 1);
+      // Outer deep-cobalt swirl ring
+      ctx.beginPath();
+      for (let t = 0; t <= 22; t++) {
+        const frac = t / 22;
+        const a = frac * Math.PI * 3.1;
+        const rad = r * (1.0 - frac * 0.78);
+        const px = Math.cos(a) * rad * 1.22;
+        const py = Math.sin(a) * rad * 0.72;
+        if (t === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.strokeStyle = '#050911';
+      ctx.lineWidth = 7.4;
+      ctx.lineCap = 'round';
+      ctx.stroke();
 
-    // Leading-edge bright white water flash near tip
-    const tipGrad = ctx.createLinearGradient(W * 0.78, 0, W, 0);
-    tipGrad.addColorStop(0.0, 'rgba(255, 255, 255, 0)');
-    tipGrad.addColorStop(0.65, 'rgba(224, 242, 254, 0.58)');
-    tipGrad.addColorStop(1.0, 'rgba(255, 255, 255, 0.95)');
+      ctx.strokeStyle = '#67e8f9';
+      ctx.lineWidth = 4.2;
+      ctx.stroke();
+
+      // Inner pure-white foamy spiral highlight
+      ctx.beginPath();
+      for (let t = 2; t <= 18; t++) {
+        const frac = t / 22;
+        const a = frac * Math.PI * 3.1 + 0.25;
+        const rad = r * (0.9 - frac * 0.74);
+        const px = Math.cos(a) * rad * 1.18;
+        const py = Math.sin(a) * rad * 0.68;
+        if (t === 2) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2.6;
+      ctx.stroke();
+      ctx.restore();
+    };
+
+    drawWaterWhirlpool(290, 128, 34, 1);
+    drawWaterWhirlpool(545, 124, 42, -1);
+    drawWaterWhirlpool(775, 126, 36, 1);
+
+    // Razor-sharp black sumi-e calligraphy divider lines between the colored wave bands
+    drawInkFlowLine(0.21, 5.4, '#040914', 5.2, 6.0, 0.28, 40, W - 32);
+    drawInkFlowLine(0.36, 4.8, '#040914', 4.8, 5.5, 0.48, 70, W - 26);
+    drawInkFlowLine(0.52, 4.6, '#040914', 5.4, 5.4, 0.78, 56, W - 40);
+    drawInkFlowLine(0.69, 5.2, '#040914', 5.0, 4.8, 0.98, 86, W - 28);
+    drawInkFlowLine(0.83, 4.0, '#040914', 4.2, 4.2, 1.18, 128, W - 48);
+
+    // Surging luminous cyan-to-white leading wave crest flash near the blade tip
+    const tipGrad = ctx.createLinearGradient(W * 0.70, 0, W, 0);
+    tipGrad.addColorStop(0.0, 'rgba(103, 232, 249, 0)');
+    tipGrad.addColorStop(0.55, 'rgba(186, 230, 253, 0.62)');
+    tipGrad.addColorStop(0.86, 'rgba(240, 249, 255, 0.88)');
+    tipGrad.addColorStop(1.0, 'rgba(255, 255, 255, 1.0)');
     ctx.fillStyle = tipGrad;
-    ctx.fillRect(W * 0.76, 0, W * 0.24, H);
+    ctx.fillRect(W * 0.68, 0, W * 0.32, H);
 
     ctx.restore();
 
     // 4. Re-stroke crisp sumi-e border so outline stays bold and uninterrupted
     traceMainRibbon(0, 0);
-    ctx.strokeStyle = '#050911';
-    ctx.lineWidth = 8.5;
+    ctx.strokeStyle = '#040914';
+    ctx.lineWidth = 8.6;
     ctx.lineJoin = 'round';
     ctx.stroke();
 
-    // 5. Iconic Hokusai / Kimetsu curling white seafoam crests along outer & inner rims!
-    drawUkiyoeFoamCrest(ctx, 250, topY(250) + 4, 0.86, false);
-    drawUkiyoeFoamCrest(ctx, 520, topY(520) - 2, 1.05, false);
-    drawUkiyoeFoamCrest(ctx, 790, topY(790) + 4, 0.94, false);
-    drawUkiyoeFoamCrest(ctx, 390, botY(390) - 4, 0.76, true);
-    drawUkiyoeFoamCrest(ctx, 680, botY(680) - 2, 0.82, true);
+    // 5. Iconic Hokusai / Kimetsu curling white seafoam crests along outer & inner rims
+    drawUkiyoeFoamCrest(ctx, 195, topY(195) + 6, 0.80, false);
+    drawUkiyoeFoamCrest(ctx, 395, topY(395) - 2, 1.04, false);
+    drawUkiyoeFoamCrest(ctx, 620, topY(620) - 4, 1.12, false);
+    drawUkiyoeFoamCrest(ctx, 835, topY(835) + 4, 0.96, false);
+    drawUkiyoeFoamCrest(ctx, 315, botY(315) - 4, 0.78, true);
+    drawUkiyoeFoamCrest(ctx, 565, botY(565) - 2, 0.88, true);
+    drawUkiyoeFoamCrest(ctx, 790, botY(790) - 4, 0.80, true);
 
-    // 6. Crisp calligraphic black ink flicks & outlined white spray droplets outside the arc
+    // 6. Crisp calligraphic black ink flicks & outlined white/cyan spray droplets outside the arc
     const flecks = [
-      { x: 145, y: 42, len: 68, w: 4.2, white: false },
-      { x: 380, y: 20, len: 86, w: 4.5, white: false },
-      { x: 660, y: 18, len: 92, w: 4.8, white: false },
-      { x: 910, y: 48, len: 64, w: 4.0, white: false },
-      { x: 215, y: 224, len: 62, w: 4.0, white: true },
-      { x: 560, y: 234, len: 72, w: 4.4, white: true },
-      { x: 845, y: 214, len: 58, w: 3.8, white: true },
+      { x: 135, y: 38, len: 74, w: 4.4, white: false },
+      { x: 310, y: 18, len: 92, w: 4.8, white: true },
+      { x: 525, y: 14, len: 102, w: 5.0, white: false },
+      { x: 745, y: 20, len: 94, w: 4.8, white: true },
+      { x: 920, y: 44, len: 72, w: 4.4, white: true },
+      { x: 205, y: 224, len: 68, w: 4.2, white: true },
+      { x: 465, y: 236, len: 82, w: 4.6, white: true },
+      { x: 715, y: 228, len: 76, w: 4.4, white: false },
+      { x: 875, y: 210, len: 64, w: 4.0, white: true },
     ];
     for (let i = 0; i < flecks.length; i++) {
       const f = flecks[i];
       ctx.beginPath();
       ctx.moveTo(f.x - f.len * 0.5, f.y + 3);
-      ctx.quadraticCurveTo(f.x, f.y - 4, f.x + f.len * 0.5, f.y + 1);
+      ctx.quadraticCurveTo(f.x, f.y - 5, f.x + f.len * 0.5, f.y + 1);
       ctx.lineCap = 'round';
       ctx.lineWidth = f.w + (f.white ? 4.4 : 0);
-      ctx.strokeStyle = '#050911';
+      ctx.strokeStyle = '#040914';
       ctx.stroke();
       if (f.white) {
         ctx.lineWidth = f.w;
-        ctx.strokeStyle = '#ffffff';
+        ctx.strokeStyle = i % 2 === 0 ? '#ffffff' : '#67e8f9';
         ctx.stroke();
       }
     }
+    // Flying outlined seafoam droplets breaking off the wave crest
+    for (let i = 0; i < 12; i++) {
+      const dx = 95 + i * 78;
+      const dy = i % 2 === 0 ? 18 + (i % 3) * 10 : 234 - (i % 3) * 10;
+      const r = 4.2 + (i % 3) * 1.8;
+      ctx.beginPath();
+      ctx.arc(dx, dy, r, 0, Math.PI * 2);
+      ctx.fillStyle = i % 3 === 0 ? '#ffffff' : '#bae6fd';
+      ctx.fill();
+      ctx.lineWidth = 3.0;
+      ctx.strokeStyle = '#040914';
+      ctx.stroke();
+    }
   } else if (style === 'flame') {
+    // 0. Blazing molten red-orange thermal corona radiating outside the flame silhouette
+    ctx.save();
+    traceMainRibbon(-12, -12);
+    ctx.shadowColor = '#f97316';
+    ctx.shadowBlur = 20;
+    ctx.fillStyle = 'rgba(249, 115, 22, 0.28)';
+    ctx.fill();
+    ctx.restore();
+
     // 1. Bold charred sumi-e black ink silhouette
     traceMainRibbon(-5, -5);
-    ctx.fillStyle = '#0a0404';
+    ctx.fillStyle = '#0a0303';
     ctx.fill();
 
-    // 2. Deep blazing crimson-orange base body
+    // 2. Deep blazing crimson -> scarlet red -> roaring orange -> solar yellow base body
     traceMainRibbon(4, 4);
     const baseGrad = ctx.createLinearGradient(0, 0, W, 0);
     baseGrad.addColorStop(0.0, '#7f1d1d');
-    baseGrad.addColorStop(0.28, '#dc2626');
-    baseGrad.addColorStop(0.68, '#ea580c');
-    baseGrad.addColorStop(1.0, '#f97316');
+    baseGrad.addColorStop(0.22, '#dc2626');
+    baseGrad.addColorStop(0.54, '#f97316');
+    baseGrad.addColorStop(0.84, '#fbbf24');
+    baseGrad.addColorStop(1.0, '#fef08a');
     ctx.fillStyle = baseGrad;
     ctx.fill();
 
-    // 3. Layered Ukiyo-e blazing fire ribbons with scorched black calligraphy dividers
+    // 3. Layered Ukiyo-e living flame ribbons & blazing heat-scroll licks clipped inside outline
     ctx.save();
     traceMainRibbon(5, 5);
     ctx.clip();
 
-    drawFlowBand(0.04, 0.24, '#dc2626', 5.5, 6.0, 0.1);
-    drawFlowBand(0.22, 0.44, '#f97316', 5.5, 6.5, 0.4);
-    drawFlowBand(0.42, 0.62, '#facc15', 5.0, 5.8, 0.7);
-    drawFlowBand(0.56, 0.72, '#fffbeb', 5.0, 5.2, 0.9);
-    drawFlowBand(0.72, 0.88, '#fb923c', 4.5, 5.0, 1.1);
-    drawFlowBand(0.86, 1.0, '#991b1b', 4.5, 4.5, 1.3);
+    // Fierce scarlet-crimson upper fire mantle
+    drawFlowBand(0.02, 0.22, '#dc2626', 6.0, 6.8, 0.12);
+    // Roaring molten orange flame stream
+    drawFlowBand(0.20, 0.42, '#f97316', 6.0, 7.2, 0.42);
+    // Radiant blazing solar-yellow heat band
+    drawFlowBand(0.39, 0.60, '#facc15', 5.6, 6.4, 0.72);
+    // Incandescent white-gold roaring core vein
+    drawFlowBand(0.52, 0.69, '#fffbeb', 5.4, 5.6, 0.94);
+    // Secondary fiery amber-orange underside lick
+    drawFlowBand(0.68, 0.86, '#fb923c', 5.0, 5.4, 1.15);
+    // Scorched deep-crimson lower shadow rim
+    drawFlowBand(0.85, 1.0, '#991b1b', 4.6, 4.8, 1.35);
 
-    // Bold sumi-e ink divider lines carving the licking fire ribbons
-    drawInkFlowLine(0.23, 5.2, '#0a0404', 5.5, 6.2, 0.25, 42, W - 36);
-    drawInkFlowLine(0.43, 4.8, '#1c0705', 5.0, 6.0, 0.55, 72, W - 26);
-    drawInkFlowLine(0.72, 5.0, '#0a0404', 4.8, 5.2, 1.0, 64, W - 32);
-    drawInkFlowLine(0.86, 4.2, '#0a0404', 4.5, 4.5, 1.25, 118, W - 48);
+    // Dynamic curved Ukiyo-e living flame-scroll licks curling inside the heat stream!
+    const drawInternalFlameLick = (lx: number, ly: number, len: number, flip: number) => {
+      ctx.save();
+      ctx.translate(lx, ly);
+      ctx.scale(1, flip);
+      ctx.beginPath();
+      ctx.moveTo(-len * 0.5, 14);
+      ctx.bezierCurveTo(-len * 0.2, -16, len * 0.15, -24, len * 0.52, -12);
+      ctx.bezierCurveTo(len * 0.28, -2, len * 0.14, 10, -len * 0.24, 18);
+      ctx.closePath();
+      const lg = ctx.createLinearGradient(-len * 0.4, 16, len * 0.4, -18);
+      lg.addColorStop(0.0, '#ea580c');
+      lg.addColorStop(0.55, '#fde047');
+      lg.addColorStop(1.0, '#ffffff');
+      ctx.fillStyle = lg;
+      ctx.fill();
+      ctx.lineWidth = 3.8;
+      ctx.strokeStyle = '#0a0303';
+      ctx.stroke();
+      ctx.restore();
+    };
 
-    // Incandescent solar-white leading heat flash
-    const tipGrad = ctx.createLinearGradient(W * 0.76, 0, W, 0);
-    tipGrad.addColorStop(0.0, 'rgba(255, 251, 235, 0)');
-    tipGrad.addColorStop(0.6, 'rgba(254, 240, 138, 0.65)');
-    tipGrad.addColorStop(1.0, 'rgba(255, 255, 255, 0.98)');
+    drawInternalFlameLick(240, 128, 120, 1);
+    drawInternalFlameLick(460, 122, 148, -1);
+    drawInternalFlameLick(690, 126, 138, 1);
+    drawInternalFlameLick(860, 124, 105, -1);
+
+    // Bold charred sumi-e ink divider lines carving the roaring fire ribbons
+    drawInkFlowLine(0.21, 5.4, '#0a0303', 6.0, 6.8, 0.28, 38, W - 34);
+    drawInkFlowLine(0.41, 4.8, '#1c0604', 5.6, 6.4, 0.58, 66, W - 26);
+    drawInkFlowLine(0.69, 5.2, '#0a0303', 5.0, 5.4, 1.02, 58, W - 30);
+    drawInkFlowLine(0.85, 4.4, '#0a0303', 4.6, 4.6, 1.28, 108, W - 44);
+
+    // Incandescent solar-gold to pure-white leading heat blast at the cutting edge
+    const tipGrad = ctx.createLinearGradient(W * 0.68, 0, W, 0);
+    tipGrad.addColorStop(0.0, 'rgba(250, 204, 21, 0)');
+    tipGrad.addColorStop(0.52, 'rgba(254, 240, 138, 0.68)');
+    tipGrad.addColorStop(0.84, 'rgba(255, 251, 235, 0.92)');
+    tipGrad.addColorStop(1.0, 'rgba(255, 255, 255, 1.0)');
     ctx.fillStyle = tipGrad;
-    ctx.fillRect(W * 0.74, 0, W * 0.26, H);
+    ctx.fillRect(W * 0.66, 0, W * 0.34, H);
 
     ctx.restore();
 
     // 4. Bold outer charred sumi-e contour
     traceMainRibbon(0, 0);
-    ctx.strokeStyle = '#0a0404';
-    ctx.lineWidth = 8.5;
+    ctx.strokeStyle = '#0a0303';
+    ctx.lineWidth = 8.6;
     ctx.lineJoin = 'round';
     ctx.stroke();
 
-    // 5. Curling Ukiyo-e flame tongues along outer & inner edges
-    drawUkiyoeFlameCrest(ctx, 235, topY(235) + 4, 0.88, false);
-    drawUkiyoeFlameCrest(ctx, 510, topY(510) - 2, 1.08, false);
-    drawUkiyoeFlameCrest(ctx, 780, topY(780) + 4, 0.96, false);
-    drawUkiyoeFlameCrest(ctx, 370, botY(370) - 4, 0.78, true);
-    drawUkiyoeFlameCrest(ctx, 675, botY(675) - 2, 0.84, true);
+    // 5. Roaring curling Ukiyo-e flame tongues bursting along outer & inner edges
+    drawUkiyoeFlameCrest(ctx, 185, topY(185) + 6, 0.84, false);
+    drawUkiyoeFlameCrest(ctx, 390, topY(390) - 2, 1.06, false);
+    drawUkiyoeFlameCrest(ctx, 615, topY(615) - 4, 1.16, false);
+    drawUkiyoeFlameCrest(ctx, 830, topY(830) + 4, 0.98, false);
+    drawUkiyoeFlameCrest(ctx, 305, botY(305) - 4, 0.80, true);
+    drawUkiyoeFlameCrest(ctx, 555, botY(555) - 2, 0.90, true);
+    drawUkiyoeFlameCrest(ctx, 785, botY(785) - 4, 0.82, true);
 
-    // 6. Black-outlined glowing embers & ink scorch streaks
-    for (let i = 0; i < 10; i++) {
-      const ex = 110 + i * 86;
-      const ey = i % 2 === 0 ? 22 + (i % 3) * 8 : 228 - (i % 3) * 8;
+    // 6. High-velocity fiery streak sparks & black-outlined incandescent embers outside the arc
+    for (let i = 0; i < 14; i++) {
+      const ex = 88 + i * 68;
+      const ey = i % 2 === 0 ? 18 + (i % 3) * 10 : 234 - (i % 3) * 10;
+      const rx = 13 + (i % 3) * 4;
+      const ry = 4.6 + (i % 2) * 1.4;
+      ctx.save();
       ctx.beginPath();
-      ctx.ellipse(ex, ey, 11, 5.2, -0.25, 0, Math.PI * 2);
-      ctx.fillStyle = i % 3 === 0 ? '#fffbeb' : '#facc15';
+      ctx.ellipse(ex, ey, rx, ry, -0.22, 0, Math.PI * 2);
+      ctx.shadowColor = i % 2 === 0 ? '#f97316' : '#facc15';
+      ctx.shadowBlur = 10;
+      ctx.fillStyle = i % 3 === 0 ? '#fffbeb' : i % 3 === 1 ? '#fde047' : '#fb923c';
       ctx.fill();
-      ctx.lineWidth = 3.8;
-      ctx.strokeStyle = '#0a0404';
+      ctx.lineWidth = 3.4;
+      ctx.strokeStyle = '#0a0303';
       ctx.stroke();
+      ctx.restore();
     }
   } else {
     // THUNDER (Demon Slayer Anime Style):
@@ -797,22 +923,31 @@ function createAnimeImpactStarburstTexture(style: UkiyoeBreathingStyle): THREE.C
   ctx.clearRect(0, 0, S, S);
 
   const outerHex =
-    style === 'water' ? '#38bdf8' : style === 'flame' ? '#f97316' : '#7dd3fc';
+    style === 'water' ? '#0284c7' : style === 'flame' ? '#dc2626' : '#7dd3fc';
   const midHex =
-    style === 'water' ? '#fde047' : style === 'flame' ? '#fde047' : '#fde047';
+    style === 'water' ? '#67e8f9' : style === 'flame' ? '#f97316' : '#fde047';
+  const innerAccentHex =
+    style === 'water' ? '#e0f2fe' : style === 'flame' ? '#fde047' : '#fef9c3';
 
-  // Soft radial halo behind the sharp spikes (luminous light-blue + yellow -> intense white for Thunder)
-  const halo = ctx.createRadialGradient(cx, cy, 4, cx, cy, 104);
+  // Soft radial halo behind the sharp spikes tailored to each breathing style
+  const halo = ctx.createRadialGradient(cx, cy, 4, cx, cy, 112);
   if (style === 'thunder') {
     halo.addColorStop(0.0, 'rgba(255, 255, 255, 1.0)');
     halo.addColorStop(0.32, 'rgba(254, 249, 195, 0.86)');
     halo.addColorStop(0.62, 'rgba(125, 211, 252, 0.45)');
     halo.addColorStop(1.0, 'rgba(125, 211, 252, 0.0)');
+  } else if (style === 'flame') {
+    halo.addColorStop(0.0, 'rgba(255, 255, 255, 1.0)');
+    halo.addColorStop(0.28, 'rgba(254, 240, 138, 0.88)');
+    halo.addColorStop(0.56, 'rgba(249, 115, 22, 0.56)');
+    halo.addColorStop(0.82, 'rgba(220, 38, 38, 0.24)');
+    halo.addColorStop(1.0, 'rgba(220, 38, 38, 0.0)');
   } else {
-    halo.addColorStop(0.0, 'rgba(255, 255, 255, 0.95)');
-    halo.addColorStop(0.28, 'rgba(254, 240, 138, 0.72)');
-    halo.addColorStop(0.62, 'rgba(251, 191, 36, 0.25)');
-    halo.addColorStop(1.0, 'rgba(251, 191, 36, 0.0)');
+    halo.addColorStop(0.0, 'rgba(255, 255, 255, 1.0)');
+    halo.addColorStop(0.30, 'rgba(224, 242, 254, 0.86)');
+    halo.addColorStop(0.58, 'rgba(34, 211, 238, 0.50)');
+    halo.addColorStop(0.84, 'rgba(2, 132, 199, 0.22)');
+    halo.addColorStop(1.0, 'rgba(2, 132, 199, 0.0)');
   }
   ctx.fillStyle = halo;
   ctx.fillRect(0, 0, S, S);
@@ -854,24 +989,28 @@ function createAnimeImpactStarburstTexture(style: UkiyoeBreathingStyle): THREE.C
     }
   };
 
-  // Style-tinted sharp outer corona spikes with crisp dark accent edge
-  drawStar(74, 114, 22, outerHex, 'rgba(10, 14, 24, 0.65)', 2.4, 0.12);
-  // Golden-amber secondary spikes
-  drawStar(64, 102, 18, midHex, undefined, 0, -0.04);
+  // Style-tinted sharp outer corona spikes with crisp dark anime contour
+  drawStar(78, 118, 23, outerHex, 'rgba(6, 10, 18, 0.72)', 2.8, 0.12);
+  // Vivid mid-layer spikes (orange for flame, cyan for water, electric yellow for thunder)
+  drawStar(64, 102, 19, midHex, undefined, 0, -0.04);
+  // Hot secondary inner flash
+  drawStar(50, 86, 16, innerAccentHex, undefined, 0, 0.02);
   // Blinding pure-white anime impact heart
-  drawStar(40, 74, 14, '#ffffff', undefined, 0, 0.05);
+  drawStar(38, 70, 13, '#ffffff', undefined, 0, 0.06);
 
   // Crisp flying speed-needles shooting outward from impact point
   ctx.lineCap = 'round';
-  for (let i = 0; i < 10; i++) {
-    const a = (i / 10) * Math.PI * 2 + 0.28;
-    const r0 = 56 + (i % 3) * 10;
-    const r1 = 114 + (i % 2) * 12;
+  const needleCol =
+    style === 'water' ? '#bae6fd' : style === 'flame' ? '#fde047' : '#fef9c3';
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2 + 0.24;
+    const r0 = 54 + (i % 3) * 10;
+    const r1 = 116 + (i % 2) * 10;
     ctx.beginPath();
     ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
     ctx.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
-    ctx.strokeStyle = i % 2 === 0 ? '#fef9c3' : '#ffffff';
-    ctx.lineWidth = i % 2 === 0 ? 2.6 : 1.8;
+    ctx.strokeStyle = i % 2 === 0 ? needleCol : '#ffffff';
+    ctx.lineWidth = i % 2 === 0 ? 2.8 : 1.9;
     ctx.stroke();
   }
 
@@ -884,20 +1023,36 @@ function createAnimeImpactStarburstTexture(style: UkiyoeBreathingStyle): THREE.C
 
 const SLASH_VERTEX_SHADER = /* glsl */ `
   uniform float uProgress;
-  uniform float uIsThunder;
+  uniform float uStyleMode;
   uniform float uCrackleSeed;
   varying vec2 vUv;
   void main() {
     vUv = uv;
     vec3 pos = position;
-    if (uIsThunder > 0.5) {
-      // Snappy ~30Hz anime electric trembling & radial crackle displacement along the lightning ribbon
+    float env = sin(uv.x * 3.14159265);
+    vec2 radialDir = normalize(pos.xz + vec2(0.0001));
+
+    if (uStyleMode > 1.5) {
+      // THUNDER: Snappy ~30Hz anime electric trembling & radial crackle displacement along the lightning ribbon
       float snap = floor(uProgress * 15.0 + uCrackleSeed * 3.7);
-      float env = sin(uv.x * 3.14159265);
       float jagY = sin(uv.x * 34.0 + snap * 5.7) * cos(uv.y * 9.0 + snap * 3.1);
       float jagR = cos(uv.x * 27.0 - snap * 7.3);
       pos.y += jagY * 0.085 * env;
-      pos.xz += normalize(pos.xz + vec2(0.0001)) * (jagR * 0.055 * env);
+      pos.xz += radialDir * (jagR * 0.055 * env);
+    } else if (uStyleMode > 0.5) {
+      // FLAME: Roaring living fire tongues & pulsing thermal billow along the cutting outer rim
+      float t = uProgress * 18.0 + uCrackleSeed * 2.9;
+      float lick = sin(uv.x * 16.0 - t) * 0.65 + sin(uv.x * 29.0 - t * 1.6) * 0.35;
+      float outerWeight = 0.25 + 0.75 * uv.y;
+      pos.y += (lick * 0.072 + 0.04 * uProgress) * env * outerWeight;
+      pos.xz += radialDir * (cos(uv.x * 13.0 - t * 1.15) * 0.058 * env * outerWeight);
+    } else {
+      // WATER: Fluid crashing ocean wave crest & swirling whirlpool swell along the cutting arc
+      float t = uProgress * 13.0 + uCrackleSeed * 2.1;
+      float swell = sin(uv.x * 11.0 - t) * 0.72 + cos(uv.x * 21.0 - t * 1.35) * 0.28;
+      float crestCurl = sin(uv.y * 3.14159265 * 0.85);
+      pos.y += swell * 0.068 * env * (0.3 + 0.7 * uv.y);
+      pos.xz += radialDir * (sin(uv.x * 9.5 - t * 0.9) * 0.052 * env * crestCurl);
     }
     gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
   }
@@ -909,7 +1064,7 @@ const SLASH_FRAGMENT_SHADER = /* glsl */ `
   uniform float uFlipU;
   uniform float uOpacity;
   uniform float uFlowSpeed;
-  uniform float uIsThunder;
+  uniform float uStyleMode;
   uniform float uCrackleSeed;
   uniform vec3 uLeadFlashColor;
 
@@ -938,30 +1093,41 @@ const SLASH_FRAGMENT_SHADER = /* glsl */ `
     // Directional sweep coordinate: 0 (tail start) -> 1 (leading blade tip)
     float sweepU = mix(vUv.x, 1.0 - vUv.x, uFlipU);
 
-    // Subtle UV surge forward along the ribbon while painting
+    // Dynamic UV surge forward along the ribbon while painting
     float sampleU = clamp(sweepU - uProgress * uFlowSpeed, 0.0, 1.0);
     float sampleV = vUv.y;
 
     float thunderSnap = 0.0;
-    if (uIsThunder > 0.5) {
-      // Snappy anime lightning crackle frame-jitter so bolts visibly zap & whip across the arc
+    if (uStyleMode > 1.5) {
+      // THUNDER: Snappy anime lightning crackle frame-jitter so bolts visibly zap & whip across the arc
       thunderSnap = floor(uProgress * 16.0 + uCrackleSeed * 5.3);
       float boltJitter = (hash12(vec2(floor(sweepU * 14.0), thunderSnap)) - 0.5) * 0.055;
       sampleV = clamp(vUv.y + boltJitter, 0.0, 1.0);
+    } else if (uStyleMode > 0.5) {
+      // FLAME: Living roaring heat-tongue shimmer along the trail
+      float flameRipple = sin(sweepU * 22.0 - uProgress * 24.0 + uCrackleSeed * 3.1) * 0.022
+        + sin(sweepU * 39.0 - uProgress * 34.0) * 0.011;
+      sampleV = clamp(vUv.y + flameRipple * (0.35 + 0.65 * vUv.y), 0.0, 1.0);
+    } else {
+      // WATER: Fluid ocean-wave current ripple & foam crest flow
+      float waveRipple = sin(sweepU * 16.0 - uProgress * 16.0 + uCrackleSeed * 2.3) * 0.020
+        + cos(sweepU * 28.0 - uProgress * 22.0) * 0.009;
+      sampleV = clamp(vUv.y + waveRipple, 0.0, 1.0);
     }
 
     vec4 tex = texture2D(uMap, vec2(sampleU, sampleV));
     if (tex.a < 0.04) discard;
 
-    // Fast calligraphic brush-whip reveal at leading edge (Thunder whips even faster like instant lightning!)
-    float revealSpeed = uIsThunder > 0.5 ? 4.4 : 3.55;
+    // Fast calligraphic brush-whip reveal at leading edge
+    float revealSpeed = uStyleMode > 1.5 ? 4.4 : (uStyleMode > 0.5 ? 4.0 : 3.85);
     float headPos = clamp(uProgress * revealSpeed, 0.02, 1.18);
     float headMask = 1.0 - smoothstep(headPos - 0.11, headPos, sweepU);
 
-    // Dissolve chasing from the tail (crisp jagged spark shatter for Thunder, dry-brush for Water/Flame)
+    // Dissolve chasing from the tail
     float bristle = brushStreakNoise(vec2(sweepU + uProgress * 0.35 + thunderSnap * 0.17, vUv.y));
     float tailPos = smoothstep(0.22, 0.98, uProgress) * 1.18 - 0.14;
-    float tailThreshold = tailPos + (bristle - 0.5) * (uIsThunder > 0.5 ? 0.32 : 0.24);
+    float tailSpread = uStyleMode > 1.5 ? 0.32 : (uStyleMode > 0.5 ? 0.28 : 0.25);
+    float tailThreshold = tailPos + (bristle - 0.5) * tailSpread;
     float tailMask = smoothstep(tailThreshold - 0.08, tailThreshold + 0.07, sweepU);
 
     float globalFade = 1.0 - smoothstep(0.76, 1.0, uProgress);
@@ -969,21 +1135,38 @@ const SLASH_FRAGMENT_SHADER = /* glsl */ `
     if (alpha < 0.03) discard;
 
     // Crisp leading-edge anime highlight flash right behind the moving tip
-    float leadBand = exp(-pow((sweepU - (headPos - 0.06)) * 12.0, 2.0)) * (1.0 - smoothstep(0.22, 0.65, uProgress));
+    float leadBand = exp(-pow((sweepU - (headPos - 0.06)) * 11.5, 2.0)) * (1.0 - smoothstep(0.22, 0.68, uProgress));
     // Protect pitch-black sumi-e ink outlines from washing out during the flash!
     float luma = dot(tex.rgb, vec3(0.299, 0.587, 0.114));
     float inkProtect = smoothstep(0.10, 0.28, luma);
 
-    vec3 color = tex.rgb + uLeadFlashColor * leadBand * (uIsThunder > 0.5 ? 0.65 : 0.42) * inkProtect;
+    float leadStrength = uStyleMode > 1.5 ? 0.65 : (uStyleMode > 0.5 ? 0.58 : 0.52);
+    vec3 color = tex.rgb + uLeadFlashColor * leadBand * leadStrength * inkProtect;
 
-    if (uIsThunder > 0.5) {
-      // Pull bright yellow & light-blue lightning cores fiercely toward incandescent white with electric flicker!
+    if (uStyleMode > 1.5) {
+      // THUNDER: Pull bright yellow & light-blue lightning cores fiercely toward incandescent white with electric flicker!
       float voltagePulse = 0.88 + 0.28 * hash12(vec2(thunderSnap, uCrackleSeed));
       float hotCore = smoothstep(0.58, 0.92, luma);
       color = mix(color, vec3(1.0, 1.0, 1.0), hotCore * 0.55) * voltagePulse;
-      // Extra blazing white crackle veins on fresh impact frames
       float earlySurge = (1.0 - smoothstep(0.0, 0.42, uProgress)) * hotCore;
       color += vec3(0.45, 0.52, 0.58) * earlySurge;
+    } else if (uStyleMode > 0.5) {
+      // FLAME: Pulsing living fire heat wave — intensifies red/orange/yellow luminance & solar-white core flare!
+      float heatWave = 0.92 + 0.20 * sin(uProgress * 30.0 - sweepU * 14.0 + uCrackleSeed * 4.1);
+      float hotCore = smoothstep(0.54, 0.90, luma) * inkProtect;
+      float earlyIgnite = (1.0 - smoothstep(0.0, 0.45, uProgress)) * inkProtect;
+      color *= mix(1.0, heatWave * 1.12, inkProtect);
+      color = mix(color, vec3(1.0, 0.97, 0.84), hotCore * 0.42);
+      color += vec3(0.42, 0.22, 0.04) * earlyIgnite * (0.45 + 0.55 * hotCore);
+    } else {
+      // WATER: Fluid surging caustics & glistening white seafoam crests with crisp aqua sheen!
+      float caustic = 0.5 + 0.5 * sin(sweepU * 20.0 - uProgress * 22.0 + vUv.y * 7.0 + uCrackleSeed * 3.0);
+      float foamCore = smoothstep(0.68, 0.94, luma) * inkProtect;
+      float aquaChannel = smoothstep(0.24, 0.68, luma) * (1.0 - foamCore) * inkProtect;
+      float earlySplash = (1.0 - smoothstep(0.0, 0.44, uProgress)) * inkProtect;
+      color += vec3(0.06, 0.28, 0.42) * caustic * aquaChannel * 0.85;
+      color = mix(color, vec3(0.96, 0.99, 1.0), foamCore * 0.38);
+      color += vec3(0.14, 0.34, 0.48) * earlySplash * (0.35 + 0.65 * foamCore);
     }
 
     gl_FragColor = vec4(color, alpha);
@@ -1061,12 +1244,13 @@ export function createUkiyoeSlashPool(
       ? new THREE.Color(0xfef08a)
       : new THREE.Color(0xffffff);
 
-  const isThunderStyle = style === 'thunder';
-  const flowSpeed = isThunderStyle ? 0.16 : style === 'flame' ? 0.1 : 0.08;
+  const styleMode = style === 'thunder' ? 2.0 : style === 'flame' ? 1.0 : 0.0;
+  const flowSpeed = style === 'thunder' ? 0.16 : style === 'flame' ? 0.14 : 0.12;
+  const accentOpacity = style === 'thunder' ? 0.92 : style === 'flame' ? 0.86 : 0.72;
 
   const arcSlots: SlashRibbonSlot[] = [];
   for (let i = 0; i < maxArcs; i++) {
-    const isAdditiveAccent = isThunderStyle && i % 2 === 1;
+    const isAdditiveAccent = i % 2 === 1;
     const mat = new THREE.ShaderMaterial({
       uniforms: {
         uMap: { value: ribbonTex },
@@ -1074,7 +1258,7 @@ export function createUkiyoeSlashPool(
         uFlipU: { value: 0 },
         uOpacity: { value: 1 },
         uFlowSpeed: { value: flowSpeed },
-        uIsThunder: { value: isThunderStyle ? 1.0 : 0.0 },
+        uStyleMode: { value: styleMode },
         uCrackleSeed: { value: i * 1.73 + 0.5 },
         uLeadFlashColor: { value: leadFlashColor },
       },
@@ -1206,9 +1390,8 @@ export function createUkiyoeSlashPool(
     slot.mat.uniforms.uFlipU.value = sweepDir < 0 ? 1.0 : 0.0;
     slot.mat.uniforms.uOpacity.value = opacity;
     slot.mat.uniforms.uCrackleSeed.value = Math.random() * 17.0 + 0.5;
-    if (isThunderStyle) {
-      slot.mat.blending = useAccentGeo ? THREE.AdditiveBlending : THREE.NormalBlending;
-    }
+    slot.mat.blending = useAccentGeo ? THREE.AdditiveBlending : THREE.NormalBlending;
+    slot.mesh.renderOrder = useAccentGeo ? 11 : 10;
 
     slot.mesh.position.set(x, y, z);
     slot.mesh.rotation.order = 'YXZ';
@@ -1270,7 +1453,7 @@ export function createUkiyoeSlashPool(
         fwd.x * (isHeavy ? 1.95 : 1.18),
         0.1,
         fwd.z * (isHeavy ? 1.95 : 1.18),
-        0.92
+        accentOpacity
       );
     }
 

@@ -23,6 +23,14 @@ import {
   updateThunderBladeAuraGroup,
 } from './thunderBladeAuraVfx';
 import {
+  createFlameBladeAuraGroup,
+  createWaterBladeAuraGroup,
+  getCachedFlameBladeAuraTexture,
+  getCachedWaterBladeAuraTexture,
+  updateFlameBladeAuraGroup,
+  updateWaterBladeAuraGroup,
+} from './flameWaterBladeAuraVfx';
+import {
   buildBraidedHangingTailGeo,
   buildEllipticalBraidedRingGeo,
   CLOTHING_STORE_HAORIS,
@@ -1821,139 +1829,6 @@ export function getSharedBreathVaporTexture(): THREE.CanvasTexture {
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.needsUpdate = true;
   cachedBreathVaporTex = tex;
-  return tex;
-}
-
-let cachedTaishoFlameAuraTex: THREE.CanvasTexture | null = null;
-function getTaishoFlameAuraTexture(): THREE.CanvasTexture {
-  if (cachedTaishoFlameAuraTex) return cachedTaishoFlameAuraTex;
-  const w = 128;
-  const h = 256;
-  const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
-  const ctx = canvas.getContext('2d')!;
-  ctx.clearRect(0, 0, w, h);
-
-  // Traditional Taisho Ukiyo-e Flame Tongues with crisp sumi-e ink outline
-  const tongues = [
-    { cx: 64, baseY: 248, tipY: 16, width: 38, bend: 12 },
-    { cx: 40, baseY: 226, tipY: 58, width: 24, bend: -14 },
-    { cx: 88, baseY: 214, tipY: 70, width: 22, bend: 15 },
-    { cx: 56, baseY: 168, tipY: 32, width: 22, bend: -9 },
-  ];
-  tongues.forEach((t) => {
-    const drawFlameShape = (scaleW: number, padInk: boolean) => {
-      ctx.beginPath();
-      const hw = t.width * scaleW;
-      ctx.moveTo(t.cx - hw * 0.5, t.baseY);
-      ctx.bezierCurveTo(
-        t.cx - hw * 1.15,
-        (t.baseY + t.tipY) * 0.56,
-        t.cx + t.bend - hw * 0.55,
-        t.tipY + (t.baseY - t.tipY) * 0.25,
-        t.cx + t.bend * 0.6,
-        t.tipY
-      );
-      ctx.bezierCurveTo(
-        t.cx + t.bend + hw * 0.65,
-        t.tipY + (t.baseY - t.tipY) * 0.28,
-        t.cx + hw * 1.1,
-        (t.baseY + t.tipY) * 0.58,
-        t.cx + hw * 0.5,
-        t.baseY
-      );
-      ctx.closePath();
-      if (padInk) {
-        ctx.strokeStyle = '#121316';
-        ctx.lineWidth = 7;
-        ctx.lineJoin = 'round';
-        ctx.stroke();
-      }
-    };
-
-    // Bold sumi-e black ink contour
-    drawFlameShape(1.0, true);
-    const gOuter = ctx.createLinearGradient(0, t.baseY, 0, t.tipY);
-    gOuter.addColorStop(0, 'rgba(220, 38, 38, 0.94)');
-    gOuter.addColorStop(0.5, 'rgba(249, 115, 22, 0.92)');
-    gOuter.addColorStop(1, 'rgba(250, 204, 21, 0.95)');
-    ctx.fillStyle = gOuter;
-    ctx.fill();
-
-    // Inner bright amber/gold flame lick + fine ink line
-    drawFlameShape(0.56, false);
-    ctx.strokeStyle = '#121316';
-    ctx.lineWidth = 2.5;
-    ctx.stroke();
-    ctx.fillStyle = 'rgba(254, 240, 138, 0.92)';
-    ctx.fill();
-  });
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.needsUpdate = true;
-  cachedTaishoFlameAuraTex = tex;
-  return tex;
-}
-
-let cachedTaishoWaterAuraTex: THREE.CanvasTexture | null = null;
-function getTaishoWaterAuraTexture(): THREE.CanvasTexture {
-  if (cachedTaishoWaterAuraTex) return cachedTaishoWaterAuraTex;
-  const w = 128;
-  const h = 256;
-  const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
-  const ctx = canvas.getContext('2d')!;
-  ctx.clearRect(0, 0, w, h);
-
-  // Swirling Hokusai/Ukiyo-e contoured water ribbons + white foam crest + ink contour
-  for (let pass = 0; pass < 3; pass++) {
-    const offset = (pass - 1) * 18;
-    const widthRibbon = pass === 1 ? 26 : 16;
-    ctx.beginPath();
-    for (let y = 246; y >= 14; y -= 6) {
-      const waveX = 64 + offset + Math.sin(y * 0.045 + pass * 1.4) * 20;
-      if (y === 246) ctx.moveTo(waveX - widthRibbon * 0.5, y);
-      else ctx.lineTo(waveX - widthRibbon * 0.5, y);
-    }
-    for (let y = 14; y <= 246; y += 6) {
-      const waveX = 64 + offset + Math.sin(y * 0.045 + pass * 1.4) * 20;
-      const taper = Math.min(1, (y - 10) / 36);
-      ctx.lineTo(waveX + widthRibbon * 0.5 * taper, y);
-    }
-    ctx.closePath();
-
-    // Outer deep ink-indigo contour line
-    ctx.strokeStyle = '#0f172a';
-    ctx.lineWidth = 5.5;
-    ctx.lineJoin = 'round';
-    ctx.stroke();
-
-    const wg = ctx.createLinearGradient(0, 246, 0, 14);
-    wg.addColorStop(0, pass === 1 ? 'rgba(2, 132, 199, 0.94)' : 'rgba(14, 165, 233, 0.88)');
-    wg.addColorStop(0.55, 'rgba(56, 189, 248, 0.92)');
-    wg.addColorStop(1, 'rgba(224, 242, 254, 0.96)');
-    ctx.fillStyle = wg;
-    ctx.fill();
-
-    // White Ukiyo-e foam crest highlight inside contour
-    ctx.beginPath();
-    for (let y = 240; y >= 20; y -= 8) {
-      const waveX = 64 + offset + Math.sin(y * 0.045 + pass * 1.4) * 20;
-      if (y === 240) ctx.moveTo(waveX, y);
-      else ctx.lineTo(waveX, y);
-    }
-    ctx.strokeStyle = 'rgba(248, 250, 252, 0.88)';
-    ctx.lineWidth = 2.6;
-    ctx.stroke();
-  }
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.needsUpdate = true;
-  cachedTaishoWaterAuraTex = tex;
   return tex;
 }
 
@@ -5610,99 +5485,13 @@ export function buildSlayerCharacter(
     katanaThunderAuraGroup.visible = false;
     katanaGroup.add(katanaThunderAuraGroup);
 
-    // 2. Flame Aura: loose Taisho sumi-e contoured flame ribbons + orbiting detached flame tongues
-    katanaFlameAuraGroup = new THREE.Group();
-    katanaFlameAuraGroup.position.set(0.028, 0.7, 0);
-    const flameCoreRibbonMat = new THREE.MeshBasicMaterial({
-      color: 0xf97316,
-      transparent: true,
-      opacity: 0.86,
-      depthWrite: false,
-    });
-    const flameGoldRibbonMat = new THREE.MeshBasicMaterial({
-      color: 0xfacc15,
-      transparent: true,
-      opacity: 0.78,
-      depthWrite: false,
-    });
-    [0.2, Math.PI + 0.2].forEach((ph, si) => {
-      const curve = buildLooseHelixStream(1.85, 0.102, 0.072, ph, 0.009);
-      const inkContour = new THREE.Mesh(new THREE.TubeGeometry(curve, 32, 0.014, 6, false), sumiInkContourMat);
-      const coreRibbon = new THREE.Mesh(
-        new THREE.TubeGeometry(curve, 32, 0.009, 6, false),
-        si === 0 ? flameCoreRibbonMat : flameGoldRibbonMat
-      );
-      katanaFlameAuraGroup!.add(inkContour, coreRibbon);
-    });
-    const flameWispMat = new THREE.MeshBasicMaterial({
-      map: getTaishoFlameAuraTexture(),
-      transparent: true,
-      opacity: 0.94,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-      alphaTest: 0.08,
-    });
-    const flameLickGeo = new THREE.PlaneGeometry(0.135, 0.34);
-    for (let wi = 0; wi < 9; wi++) {
-      const ang = (wi / 9) * Math.PI * 2 + 0.3;
-      const rad = 0.095 + (wi % 3) * 0.022;
-      const lick = new THREE.Mesh(flameLickGeo, flameWispMat);
-      lick.position.set(Math.cos(ang) * rad, -0.46 + (wi / 8) * 1.02, Math.sin(ang) * rad);
-      lick.rotation.y = -ang + Math.PI * 0.5;
-      lick.rotation.x = 0.12;
-      lick.userData.baseY = lick.position.y;
-      lick.userData.baseRad = rad;
-      lick.userData.baseAng = ang;
-      katanaFlameAuraGroup.add(lick);
-    }
+    // 2. Flame Aura: dense full-bodied living flame vortex sheath + helical fire ribbons + roaring heat rings + swirling embers
+    katanaFlameAuraGroup = createFlameBladeAuraGroup();
     katanaFlameAuraGroup.visible = false;
     katanaGroup.add(katanaFlameAuraGroup);
 
-    // 3. Water Aura: loose contoured Hokusai wave ribbons + orbiting detached foam-crest wisps
-    katanaWaterAuraGroup = new THREE.Group();
-    katanaWaterAuraGroup.position.set(0.024, 0.67, 0);
-    const waterCoreRibbonMat = new THREE.MeshBasicMaterial({
-      color: 0x38bdf8,
-      transparent: true,
-      opacity: 0.85,
-      depthWrite: false,
-    });
-    const waterFoamRibbonMat = new THREE.MeshBasicMaterial({
-      color: 0xe0f2fe,
-      transparent: true,
-      opacity: 0.78,
-      depthWrite: false,
-    });
-    [0.5, Math.PI + 0.5].forEach((ph, si) => {
-      const curve = buildLooseHelixStream(2.1, 0.094, 0.068, ph, 0.006);
-      const inkContour = new THREE.Mesh(new THREE.TubeGeometry(curve, 32, 0.0125, 6, false), sumiInkContourMat);
-      const waterRibbon = new THREE.Mesh(
-        new THREE.TubeGeometry(curve, 32, 0.0082, 6, false),
-        si === 0 ? waterCoreRibbonMat : waterFoamRibbonMat
-      );
-      katanaWaterAuraGroup!.add(inkContour, waterRibbon);
-    });
-    const waterWispMat = new THREE.MeshBasicMaterial({
-      map: getTaishoWaterAuraTexture(),
-      transparent: true,
-      opacity: 0.92,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-      alphaTest: 0.08,
-    });
-    const waterCrestGeo = new THREE.PlaneGeometry(0.125, 0.32);
-    for (let wi = 0; wi < 9; wi++) {
-      const ang = (wi / 9) * Math.PI * 2 + 0.15;
-      const rad = 0.09 + (wi % 3) * 0.02;
-      const crest = new THREE.Mesh(waterCrestGeo, waterWispMat);
-      crest.position.set(Math.cos(ang) * rad, -0.45 + (wi / 8) * 0.98, Math.sin(ang) * rad);
-      crest.rotation.y = -ang + Math.PI * 0.5;
-      crest.rotation.z = (wi % 2 === 0 ? 1 : -1) * 0.14;
-      crest.userData.baseY = crest.position.y;
-      crest.userData.baseRad = rad;
-      crest.userData.baseAng = ang;
-      katanaWaterAuraGroup.add(crest);
-    }
+    // 3. Water Aura: dense fluid ocean-whirlpool vortex sheath + helical Hokusai wave/foam ribbons + swirling spray beads
+    katanaWaterAuraGroup = createWaterBladeAuraGroup();
     katanaWaterAuraGroup.visible = false;
     katanaGroup.add(katanaWaterAuraGroup);
 
@@ -6474,94 +6263,124 @@ export function buildSlayerCharacter(
             : tipSpeed > 1.8 || !hasPrevRibbonSample || isHeavyKatanaBurst;
 
           if (isSwingingFast && isBladeFlameTrailMode) {
-            // Emit dense vibrant black-outlined FLAME SHAPES along the swept katana cutting edge
-            const subSteps =
-              hasPrevRibbonSample && ribbonCount > 0
-                ? Math.min(4, Math.max(1, Math.ceil(_ribbonPrevTip.distanceTo(_ribbonTip) / 0.16)))
-                : 1;
-            const flamesPerSubStep = isHeavyKatanaBurst ? 8 : comboStep === 3 || comboStep === 4 ? 7 : 5;
-            const flameTints = [0xffffff, 0xfffbeb, 0xffedd5, 0xfef08a, 0xfde68a, 0xfdba74];
-            for (let si = 1; si <= subSteps; si++) {
-              const sFrac = si / subSteps;
-              if (hasPrevRibbonSample && ribbonCount > 0) {
-                _pSampleBase.lerpVectors(_ribbonPrevBase, _ribbonBase, sFrac);
-                _pSampleTip.lerpVectors(_ribbonPrevTip, _ribbonTip, sFrac);
-              } else {
-                _pSampleBase.copy(_ribbonBase);
-                _pSampleTip.copy(_ribbonTip);
-              }
-              for (let f = 0; f < flamesPerSubStep; f++) {
-                const bladeFrac = 0.14 + Math.random() * 0.92;
-                _pSpawnPos.lerpVectors(_pSampleBase, _pSampleTip, bladeFrac);
-                const tanSpd = (1.1 + Math.random() * 2.1) * emitBoost;
-                const outSpd = (0.7 + Math.random() * 1.5) * emitBoost;
-                const col = flameTints[Math.floor(Math.random() * flameTints.length)];
-                const flipSign = Math.random() < 0.5 ? 1 : -1;
-                spawnEdgeBillboardParticle(
-                  bladeFlamePool,
-                  true,
-                  _pSpawnPos.x + (Math.random() - 0.5) * 0.11,
-                  _pSpawnPos.y + (Math.random() - 0.5) * 0.11,
-                  _pSpawnPos.z + (Math.random() - 0.5) * 0.11,
-                  _pTanDir.x * tanSpd + _pBladeVec.x * outSpd + (Math.random() - 0.5) * 1.25,
-                  _pTanDir.y * tanSpd + _pBladeVec.y * outSpd + 0.75 + Math.random() * 1.35,
-                  _pTanDir.z * tanSpd + _pBladeVec.z * outSpd + (Math.random() - 0.5) * 1.25,
-                  (isHeavyKatanaBurst ? 0.46 : 0.38) + Math.random() * 0.24,
-                  (0.68 + Math.random() * 0.65) * (isHeavyKatanaBurst ? 1.25 : 1.0),
-                  (Math.random() - 0.5) * 0.42,
-                  flipSign,
-                  col
-                );
-              }
+            // Emit clean, high-velocity living flame energy streaks & incandescent heat sparks (no fire-symbol icons)
+            const flameMoteCount = isHeavyKatanaBurst ? 11 : comboStep === 3 || comboStep === 4 ? 9 : 7;
+            const flameMotePalette = [0xdc2626, 0xf97316, 0xfb923c, 0xfacc15, 0xfef08a, 0xfffbeb];
+            for (let m = 0; m < flameMoteCount; m++) {
+              const bladeFrac = 0.14 + Math.random() * 0.92;
+              _pSpawnPos.copy(_ribbonBase).addScaledVector(_pBladeVec, bladeLen * bladeFrac);
+              const tanSpd = (1.6 + Math.random() * 2.5) * emitBoost;
+              const outSpd = (1.0 + Math.random() * 1.9) * emitBoost;
+              const col = flameMotePalette[Math.floor(Math.random() * flameMotePalette.length)];
+              spawnSlashParticle(
+                slashMotePool,
+                false,
+                _pSpawnPos.x + (Math.random() - 0.5) * 0.15,
+                _pSpawnPos.y + (Math.random() - 0.5) * 0.15,
+                _pSpawnPos.z + (Math.random() - 0.5) * 0.15,
+                _pTanDir.x * tanSpd + _pBladeVec.x * outSpd + (Math.random() - 0.5) * 1.4,
+                _pTanDir.y * tanSpd + _pBladeVec.y * outSpd + 0.95 + Math.random() * 1.25,
+                _pTanDir.z * tanSpd + _pBladeVec.z * outSpd + (Math.random() - 0.5) * 1.4,
+                (isHeavyKatanaBurst ? 0.34 : 0.28) + Math.random() * 0.22,
+                (0.55 + Math.random() * 0.55) * (isHeavyKatanaBurst ? 1.2 : 1.0),
+                (Math.random() - 0.5) * 14,
+                col
+              );
+            }
+            const flameStreakCount = isHeavyKatanaBurst ? 11 : comboStep === 3 || comboStep === 4 ? 9 : 7;
+            for (let st = 0; st < flameStreakCount; st++) {
+              const tipFrac = 0.22 + Math.random() * 0.84;
+              _pSpawnPos.copy(_ribbonBase).addScaledVector(_pBladeVec, bladeLen * tipFrac);
+              const streakSpd = (3.6 + Math.random() * 3.8) * emitBoost;
+              const outPush = 1.3 + Math.random() * 2.2;
+              const heatRoll = Math.random();
+              const streakCol =
+                heatRoll < 0.26
+                  ? 0xef4444
+                  : heatRoll < 0.58
+                  ? 0xf97316
+                  : heatRoll < 0.84
+                  ? 0xfacc15
+                  : 0xfffbeb;
+              spawnSlashParticle(
+                slashStreakPool,
+                true,
+                _pSpawnPos.x + (Math.random() - 0.5) * 0.14,
+                _pSpawnPos.y + (Math.random() - 0.5) * 0.14,
+                _pSpawnPos.z + (Math.random() - 0.5) * 0.14,
+                _pTanDir.x * streakSpd + _pBladeVec.x * outPush + (Math.random() - 0.5) * 1.6,
+                _pTanDir.y * streakSpd + _pBladeVec.y * outPush + 1.05 + (Math.random() - 0.5) * 1.2,
+                _pTanDir.z * streakSpd + _pBladeVec.z * outPush + (Math.random() - 0.5) * 1.6,
+                0.22 + Math.random() * 0.18,
+                0.82 + Math.random() * 0.68,
+                0,
+                streakCol
+              );
             }
           } else if (isSwingingFast && isBladeWaterDropTrailMode) {
-            // Emit crisp vibrant black-outlined TEARDROP WATER DROPS along the swept katana cutting edge
-            const subSteps =
-              hasPrevRibbonSample && ribbonCount > 0
-                ? Math.min(4, Math.max(1, Math.ceil(_ribbonPrevTip.distanceTo(_ribbonTip) / 0.15)))
-                : 1;
-            const dropsPerSubStep = isHeavyKatanaBurst ? 9 : comboStep === 3 || comboStep === 4 ? 7 : 6;
-            const waterTints = [0xffffff, 0xf0f9ff, 0xe0f2fe, 0xbae6fd];
-            for (let si = 1; si <= subSteps; si++) {
-              const sFrac = si / subSteps;
-              if (hasPrevRibbonSample && ribbonCount > 0) {
-                _pSampleBase.lerpVectors(_ribbonPrevBase, _ribbonBase, sFrac);
-                _pSampleTip.lerpVectors(_ribbonPrevTip, _ribbonTip, sFrac);
-              } else {
-                _pSampleBase.copy(_ribbonBase);
-                _pSampleTip.copy(_ribbonTip);
-              }
-              for (let d = 0; d < dropsPerSubStep; d++) {
-                const bladeFrac = 0.14 + Math.random() * 0.92;
-                _pSpawnPos.lerpVectors(_pSampleBase, _pSampleTip, bladeFrac);
-                const tanSpd = (1.35 + Math.random() * 2.35) * emitBoost;
-                const outSpd = (0.9 + Math.random() * 1.8) * emitBoost;
-                const col = waterTints[Math.floor(Math.random() * waterTints.length)];
-                spawnEdgeBillboardParticle(
-                  bladeWaterDropPool,
-                  false,
-                  _pSpawnPos.x + (Math.random() - 0.5) * 0.11,
-                  _pSpawnPos.y + (Math.random() - 0.5) * 0.11,
-                  _pSpawnPos.z + (Math.random() - 0.5) * 0.11,
-                  _pTanDir.x * tanSpd + _pBladeVec.x * outSpd + (Math.random() - 0.5) * 1.35,
-                  _pTanDir.y * tanSpd + _pBladeVec.y * outSpd + 0.55 + Math.random() * 1.25,
-                  _pTanDir.z * tanSpd + _pBladeVec.z * outSpd + (Math.random() - 0.5) * 1.35,
-                  (isHeavyKatanaBurst ? 0.44 : 0.36) + Math.random() * 0.24,
-                  (0.66 + Math.random() * 0.68) * (isHeavyKatanaBurst ? 1.25 : 1.0),
-                  (Math.random() - 0.5) * 0.65,
-                  (Math.random() - 0.5) * 1.4,
-                  col
-                );
-              }
+            // Emit clean, fluid deep-blue/cyan/foamy-white current streaks & sea-mist motes (no water-drop icons)
+            const waterMoteCount = isHeavyKatanaBurst ? 11 : comboStep === 3 || comboStep === 4 ? 9 : 7;
+            const waterMotePalette = [0x0284c7, 0x0ea5e9, 0x22d3ee, 0xbae6fd, 0xe0f2fe, 0xffffff];
+            for (let m = 0; m < waterMoteCount; m++) {
+              const bladeFrac = 0.14 + Math.random() * 0.92;
+              _pSpawnPos.copy(_ribbonBase).addScaledVector(_pBladeVec, bladeLen * bladeFrac);
+              const tanSpd = (1.6 + Math.random() * 2.5) * emitBoost;
+              const outSpd = (1.0 + Math.random() * 1.9) * emitBoost;
+              const col = waterMotePalette[Math.floor(Math.random() * waterMotePalette.length)];
+              spawnSlashParticle(
+                slashMotePool,
+                false,
+                _pSpawnPos.x + (Math.random() - 0.5) * 0.15,
+                _pSpawnPos.y + (Math.random() - 0.5) * 0.15,
+                _pSpawnPos.z + (Math.random() - 0.5) * 0.15,
+                _pTanDir.x * tanSpd + _pBladeVec.x * outSpd + (Math.random() - 0.5) * 1.4,
+                _pTanDir.y * tanSpd + _pBladeVec.y * outSpd + 0.65 + Math.random() * 1.1,
+                _pTanDir.z * tanSpd + _pBladeVec.z * outSpd + (Math.random() - 0.5) * 1.4,
+                (isHeavyKatanaBurst ? 0.34 : 0.28) + Math.random() * 0.22,
+                (0.52 + Math.random() * 0.52) * (isHeavyKatanaBurst ? 1.2 : 1.0),
+                (Math.random() - 0.5) * 14,
+                col
+              );
+            }
+            const waterStreakCount = isHeavyKatanaBurst ? 11 : comboStep === 3 || comboStep === 4 ? 9 : 7;
+            for (let st = 0; st < waterStreakCount; st++) {
+              const tipFrac = 0.22 + Math.random() * 0.84;
+              _pSpawnPos.copy(_ribbonBase).addScaledVector(_pBladeVec, bladeLen * tipFrac);
+              const streakSpd = (3.6 + Math.random() * 3.8) * emitBoost;
+              const outPush = 1.25 + Math.random() * 2.1;
+              const sprayRoll = Math.random();
+              const streakCol =
+                sprayRoll < 0.26
+                  ? 0x0284c7
+                  : sprayRoll < 0.58
+                  ? 0x22d3ee
+                  : sprayRoll < 0.84
+                  ? 0xbae6fd
+                  : 0xffffff;
+              spawnSlashParticle(
+                slashStreakPool,
+                true,
+                _pSpawnPos.x + (Math.random() - 0.5) * 0.14,
+                _pSpawnPos.y + (Math.random() - 0.5) * 0.14,
+                _pSpawnPos.z + (Math.random() - 0.5) * 0.14,
+                _pTanDir.x * streakSpd + _pBladeVec.x * outPush + (Math.random() - 0.5) * 1.6,
+                _pTanDir.y * streakSpd + _pBladeVec.y * outPush + 0.7 + (Math.random() - 0.5) * 1.2,
+                _pTanDir.z * streakSpd + _pBladeVec.z * outPush + (Math.random() - 0.5) * 1.6,
+                0.22 + Math.random() * 0.16,
+                0.8 + Math.random() * 0.66,
+                0,
+                streakCol
+              );
             }
           } else if (isSwingingFast && isBladeThunderTrailMode) {
-            // Emit 3D JUMPING & CRACKLING LIGHTNING BOLTS right off the swept katana cutting edge!
+            // Emit crisp, controlled 3D crackling lightning arcs off the swept katana cutting edge
             const subSteps =
-              hasPrevRibbonSample && ribbonCount > 0
-                ? Math.min(4, Math.max(1, Math.ceil(_ribbonPrevTip.distanceTo(_ribbonTip) / 0.18)))
+              hasPrevRibbonSample && ribbonCount > 0 && isHeavyKatanaBurst
+                ? Math.min(2, Math.max(1, Math.ceil(_ribbonPrevTip.distanceTo(_ribbonTip) / 0.36)))
                 : 1;
-            const arcsPerSubStep = isHeavyKatanaBurst ? 6 : comboStep === 3 || comboStep === 4 ? 5 : 4;
-            for (let si = 1; si <= subSteps; si++) {
+            const arcsPerSubStep = isHeavyKatanaBurst ? 2 : 1;
+            const shouldEmitArc = isHeavyKatanaBurst || comboStep === 4 || Math.random() < 0.55;
+            for (let si = 1; shouldEmitArc && si <= subSteps; si++) {
               const sFrac = si / subSteps;
               if (hasPrevRibbonSample && ribbonCount > 0) {
                 _pSampleBase.lerpVectors(_ribbonPrevBase, _ribbonBase, sFrac);
@@ -6571,14 +6390,14 @@ export function buildSlayerCharacter(
                 _pSampleTip.copy(_ribbonTip);
               }
               for (let a = 0; a < arcsPerSubStep; a++) {
-                const bladeFrac = 0.14 + Math.random() * 0.88;
+                const bladeFrac = 0.2 + Math.random() * 0.8;
                 _pSpawnPos.lerpVectors(_pSampleBase, _pSampleTip, bladeFrac);
-                const arcLen = (0.46 + Math.random() * 0.78) * (isHeavyKatanaBurst ? 1.35 : 1.0);
+                const arcLen = (0.44 + Math.random() * 0.62) * (isHeavyKatanaBurst ? 1.25 : 1.0);
                 const dirChoice = Math.random();
-                const rx = (Math.random() - 0.5) * 1.15;
-                const ry = (Math.random() - 0.35) * 0.95;
-                const rz = (Math.random() - 0.5) * 1.15;
-                // Leap radially off the cutting edge, tangentially along the swing wake, or across the blade!
+                const rx = (Math.random() - 0.5) * 1.05;
+                const ry = (Math.random() - 0.35) * 0.85;
+                const rz = (Math.random() - 0.5) * 1.05;
+                // Leap radially off the cutting edge or tangentially along the swing wake
                 const dirX =
                   dirChoice < 0.45
                     ? -_pTanDir.x * 0.75 + _pBladeVec.x * 0.55 + rx
@@ -6596,16 +6415,16 @@ export function buildSlayerCharacter(
                 const by = _pSpawnPos.y + (dirY / dLen) * arcLen;
                 const bz = _pSpawnPos.z + (dirZ / dLen) * arcLen;
 
-                const leapSpd = (1.7 + Math.random() * 2.9) * emitBoost;
+                const leapSpd = (1.6 + Math.random() * 2.5) * emitBoost;
                 const colRoll = Math.random();
                 const boltCol =
-                  colRoll < 0.34
+                  colRoll < 0.36
                     ? 0xfde047
-                    : colRoll < 0.54
+                    : colRoll < 0.56
                     ? 0xfef9c3
-                    : colRoll < 0.78
+                    : colRoll < 0.8
                     ? 0x7dd3fc
-                    : colRoll < 0.9
+                    : colRoll < 0.92
                     ? 0xbae6fd
                     : 0xffffff;
                 spawnBladeThunderArc(
@@ -6616,17 +6435,17 @@ export function buildSlayerCharacter(
                   by,
                   bz,
                   (dirX / dLen) * leapSpd,
-                  (dirY / dLen) * leapSpd + 0.45,
+                  (dirY / dLen) * leapSpd + 0.4,
                   (dirZ / dLen) * leapSpd,
-                  (isHeavyKatanaBurst ? 0.34 : 0.25) + Math.random() * 0.16,
-                  0.13 + Math.random() * 0.14,
-                  (0.85 + Math.random() * 0.78) * (isHeavyKatanaBurst ? 1.25 : 1.0),
+                  (isHeavyKatanaBurst ? 0.3 : 0.22) + Math.random() * 0.12,
+                  0.12 + Math.random() * 0.11,
+                  (0.8 + Math.random() * 0.65) * (isHeavyKatanaBurst ? 1.18 : 1.0),
                   boltCol
                 );
               }
             }
-            // Electric crackling 3D sparks snapping off the blade edge (yellow + light sky-blue -> intense white)
-            const edgeSparkCount = isHeavyKatanaBurst ? 9 : 6;
+            // Crisp electric 3D sparks snapping off the blade edge (yellow + light sky-blue -> intense white)
+            const edgeSparkCount = isHeavyKatanaBurst ? 5 : 3;
             for (let st = 0; st < edgeSparkCount; st++) {
               const tipFrac = 0.25 + Math.random() * 0.85;
               _pSpawnPos.copy(_ribbonBase).addScaledVector(_pBladeVec, bladeLen * tipFrac);
@@ -7683,19 +7502,38 @@ export function buildSlayerCharacter(
     slashMat.color.set(spec.slashTrailColorHex);
 
     const activeAura = spec.bladeAura;
+    const auraLenScale = Math.max(0.8, Math.min(1.25, spec.bladeLength / 1.35));
+    const auraCenterY = 0.064 + spec.bladeLength * 0.48;
     if (katanaThunderAuraGroup) {
       katanaThunderAuraGroup.visible = activeAura === 'thunder';
       if (activeAura === 'thunder') {
-        const lenScale = Math.max(0.8, Math.min(1.25, spec.bladeLength / 1.35));
-        katanaThunderAuraGroup.scale.set(1, lenScale, 1);
-        katanaThunderAuraGroup.position.set(0.024, 0.064 + spec.bladeLength * 0.48, 0);
+        katanaThunderAuraGroup.scale.set(1, auraLenScale, 1);
+        katanaThunderAuraGroup.position.set(0.024, auraCenterY, 0);
         // Subtle electric golden-amber resonance on the steel inside the dense thunder vortex
         bladeMat.emissive.setHex(0xd97706);
         bladeMat.emissiveIntensity = 0.28;
       }
     }
-    if (katanaFlameAuraGroup) katanaFlameAuraGroup.visible = activeAura === 'flame_taisho';
-    if (katanaWaterAuraGroup) katanaWaterAuraGroup.visible = activeAura === 'water_contour';
+    if (katanaFlameAuraGroup) {
+      katanaFlameAuraGroup.visible = activeAura === 'flame_taisho';
+      if (activeAura === 'flame_taisho') {
+        katanaFlameAuraGroup.scale.set(1, auraLenScale, 1);
+        katanaFlameAuraGroup.position.set(0.026, auraCenterY, 0);
+        // Pulsing molten-crimson heat resonance on the Nichirin steel inside the roaring flame mantle
+        bladeMat.emissive.setHex(0xb91c1c);
+        bladeMat.emissiveIntensity = 0.28;
+      }
+    }
+    if (katanaWaterAuraGroup) {
+      katanaWaterAuraGroup.visible = activeAura === 'water_contour';
+      if (activeAura === 'water_contour') {
+        katanaWaterAuraGroup.scale.set(1, auraLenScale, 1);
+        katanaWaterAuraGroup.position.set(0.024, auraCenterY, 0);
+        // Crisp oceanic deep-azure caustic resonance on the Nichirin steel inside the swirling water vortex
+        bladeMat.emissive.setHex(0x0369a1);
+        bladeMat.emissiveIntensity = 0.24;
+      }
+    }
     if (katanaBlackAuraGroup) katanaBlackAuraGroup.visible = activeAura === 'abyss_black';
   };
 
@@ -14370,8 +14208,24 @@ export function animateSlayerRig(
         (isThunderSkillActive ? 0.62 : 0);
       updateThunderBladeAuraGroup(rig.katanaThunderAuraGroup, elapsed, thunderAuraBoost);
     }
-    animateOrbitWispGroup(rig.katanaFlameAuraGroup, 2.35, 6.2, 0.016);
-    animateOrbitWispGroup(rig.katanaWaterAuraGroup, -2.05, 4.8, 0.014);
+    if (rig.katanaFlameAuraGroup?.visible) {
+      const flameAuraBoost =
+        1.0 +
+        (isKatanaDash ? 0.22 : 0) +
+        (rig.isBreathing ? 0.30 : 0) +
+        (isAttackCommitment || resolvedState === 'parry' ? 0.38 : 0) +
+        (isFlameSkillActive ? 0.65 : 0);
+      updateFlameBladeAuraGroup(rig.katanaFlameAuraGroup, elapsed, flameAuraBoost);
+    }
+    if (rig.katanaWaterAuraGroup?.visible) {
+      const waterAuraBoost =
+        1.0 +
+        (isKatanaDash ? 0.22 : 0) +
+        (rig.isBreathing ? 0.28 : 0) +
+        (isAttackCommitment || resolvedState === 'parry' ? 0.36 : 0) +
+        (isWaterSkillActive ? 0.62 : 0);
+      updateWaterBladeAuraGroup(rig.katanaWaterAuraGroup, elapsed, waterAuraBoost);
+    }
     animateOrbitWispGroup(rig.katanaBlackAuraGroup, -3.2, 7.6, 0.022);
   }
 }
@@ -14746,8 +14600,8 @@ export function disposeSlayerCharacter(rig: SlayerRig) {
     cachedFistShockTex,
     cachedSubtleWindArcTex,
     cachedBreathVaporTex,
-    cachedTaishoFlameAuraTex,
-    cachedTaishoWaterAuraTex,
+    getCachedFlameBladeAuraTexture(),
+    getCachedWaterBladeAuraTexture(),
     cachedAbyssBlackAuraTex,
     getCachedThunderBladeAuraTexture(),
     cachedMetsuBackTexture,

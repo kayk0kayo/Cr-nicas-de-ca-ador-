@@ -698,6 +698,60 @@ export const ProceduralKatanaSvg: React.FC<ProceduralKatanaSvgProps> = React.mem
                 strokeLinejoin="round"
               />
             </g>
+          ) : spec.bladeAura === 'flame_taisho' ? (
+            <g>
+              <path
+                d={iconBladePath}
+                fill="none"
+                stroke="#dc2626"
+                strokeWidth={9.2}
+                strokeOpacity={0.38}
+                strokeLinejoin="round"
+              />
+              <path
+                d={iconBladePath}
+                fill="none"
+                stroke="#f97316"
+                strokeWidth={6.0}
+                strokeOpacity={0.58}
+                strokeLinejoin="round"
+              />
+              <path
+                d={iconBladePath}
+                fill="none"
+                stroke="#fde047"
+                strokeWidth={3.2}
+                strokeOpacity={0.52}
+                strokeLinejoin="round"
+              />
+            </g>
+          ) : spec.bladeAura === 'water_contour' ? (
+            <g>
+              <path
+                d={iconBladePath}
+                fill="none"
+                stroke="#0369a1"
+                strokeWidth={9.2}
+                strokeOpacity={0.38}
+                strokeLinejoin="round"
+              />
+              <path
+                d={iconBladePath}
+                fill="none"
+                stroke="#22d3ee"
+                strokeWidth={5.8}
+                strokeOpacity={0.56}
+                strokeLinejoin="round"
+              />
+              <path
+                d={iconBladePath}
+                fill="none"
+                stroke="#e0f2fe"
+                strokeWidth={2.8}
+                strokeOpacity={0.5}
+                strokeLinejoin="round"
+              />
+            </g>
           ) : (
             auraColorHex && (
               <path
@@ -871,6 +925,92 @@ export const ProceduralKatanaSvg: React.FC<ProceduralKatanaSvgProps> = React.mem
                 stroke="#ffffff"
                 strokeWidth={0.75}
               />
+            </g>
+          )}
+
+          {/* Dense Living Flame Scrolls Wrapping the Blade (Icon Variant) */}
+          {spec.bladeAura === 'flame_taisho' && (
+            <g fill="none" strokeLinecap="round" strokeLinejoin="round">
+              {/* Outer Crimson-Orange Billowing Flame Ribbons */}
+              <path
+                d={`M${(iconBladeStart + 1).toFixed(1)},6.4 Q${(iconBladeStart + 11).toFixed(1)},-8.4 ${(iconBladeStart + 19).toFixed(1)},5.2 Q${(iconBladeStart + 28).toFixed(1)},-9.2 ${(iconBladeEnd - 1).toFixed(1)},-4.8`}
+                stroke="#140403"
+                strokeWidth={3.4}
+                strokeOpacity={0.8}
+              />
+              <path
+                d={`M${(iconBladeStart + 1).toFixed(1)},6.4 Q${(iconBladeStart + 11).toFixed(1)},-8.4 ${(iconBladeStart + 19).toFixed(1)},5.2 Q${(iconBladeStart + 28).toFixed(1)},-9.2 ${(iconBladeEnd - 1).toFixed(1)},-4.8`}
+                stroke="#dc2626"
+                strokeWidth={2.2}
+              />
+              <path
+                d={`M${(iconBladeStart + 1).toFixed(1)},6.4 Q${(iconBladeStart + 11).toFixed(1)},-8.4 ${(iconBladeStart + 19).toFixed(1)},5.2 Q${(iconBladeStart + 28).toFixed(1)},-9.2 ${(iconBladeEnd - 1).toFixed(1)},-4.8`}
+                stroke="#f97316"
+                strokeWidth={1.25}
+              />
+              {/* Inner Solar-Gold & White-Hot Living Fire Lick */}
+              <path
+                d={`M${(iconBladeStart + 2).toFixed(1)},-5.8 Q${(iconBladeStart + 10).toFixed(1)},8.2 ${(iconBladeStart + 18).toFixed(1)},-6.6 Q${(iconBladeStart + 27).toFixed(1)},6.8 ${(iconBladeEnd - 1).toFixed(1)},1.0`}
+                stroke="#140403"
+                strokeWidth={3.2}
+                strokeOpacity={0.78}
+              />
+              <path
+                d={`M${(iconBladeStart + 2).toFixed(1)},-5.8 Q${(iconBladeStart + 10).toFixed(1)},8.2 ${(iconBladeStart + 18).toFixed(1)},-6.6 Q${(iconBladeStart + 27).toFixed(1)},6.8 ${(iconBladeEnd - 1).toFixed(1)},1.0`}
+                stroke="#facc15"
+                strokeWidth={1.9}
+              />
+              <path
+                d={`M${(iconBladeStart + 2).toFixed(1)},-5.8 Q${(iconBladeStart + 10).toFixed(1)},8.2 ${(iconBladeStart + 18).toFixed(1)},-6.6 Q${(iconBladeStart + 27).toFixed(1)},6.8 ${(iconBladeEnd - 1).toFixed(1)},1.0`}
+                stroke="#fffbeb"
+                strokeWidth={0.75}
+              />
+              {/* Glowing Ember Dots */}
+              <circle cx={iconBladeStart + 14} cy={-8.2} r={1.45} fill="#fde047" stroke="#140403" strokeWidth={0.6} />
+              <circle cx={iconBladeStart + 26} cy={7.2} r={1.35} fill="#fb923c" stroke="#140403" strokeWidth={0.6} />
+            </g>
+          )}
+
+          {/* Dense Fluid Ocean Wave & Foam Whirlpool Wrapping the Blade (Icon Variant) */}
+          {spec.bladeAura === 'water_contour' && (
+            <g fill="none" strokeLinecap="round" strokeLinejoin="round">
+              {/* Deep Prussian-Blue & Cyan Current Ribbon */}
+              <path
+                d={`M${(iconBladeStart + 1).toFixed(1)},6.0 C${(iconBladeStart + 9).toFixed(1)},-8.4 ${(iconBladeStart + 15).toFixed(1)},-7.6 ${(iconBladeStart + 20).toFixed(1)},5.6 C${(iconBladeStart + 26).toFixed(1)},-8.8 ${(iconBladeStart + 33).toFixed(1)},-7.2 ${(iconBladeEnd - 1).toFixed(1)},-4.4`}
+                stroke="#040914"
+                strokeWidth={3.4}
+                strokeOpacity={0.82}
+              />
+              <path
+                d={`M${(iconBladeStart + 1).toFixed(1)},6.0 C${(iconBladeStart + 9).toFixed(1)},-8.4 ${(iconBladeStart + 15).toFixed(1)},-7.6 ${(iconBladeStart + 20).toFixed(1)},5.6 C${(iconBladeStart + 26).toFixed(1)},-8.8 ${(iconBladeStart + 33).toFixed(1)},-7.2 ${(iconBladeEnd - 1).toFixed(1)},-4.4`}
+                stroke="#0284c7"
+                strokeWidth={2.2}
+              />
+              <path
+                d={`M${(iconBladeStart + 1).toFixed(1)},6.0 C${(iconBladeStart + 9).toFixed(1)},-8.4 ${(iconBladeStart + 15).toFixed(1)},-7.6 ${(iconBladeStart + 20).toFixed(1)},5.6 C${(iconBladeStart + 26).toFixed(1)},-8.8 ${(iconBladeStart + 33).toFixed(1)},-7.2 ${(iconBladeEnd - 1).toFixed(1)},-4.4`}
+                stroke="#22d3ee"
+                strokeWidth={1.15}
+              />
+              {/* Counter-Swirling Foamy White Sea-Crest Ribbon */}
+              <path
+                d={`M${(iconBladeStart + 2).toFixed(1)},-5.6 C${(iconBladeStart + 9).toFixed(1)},7.8 ${(iconBladeStart + 15).toFixed(1)},7.2 ${(iconBladeStart + 20).toFixed(1)},-6.2 C${(iconBladeStart + 27).toFixed(1)},7.2 ${(iconBladeStart + 33).toFixed(1)},5.4 ${(iconBladeEnd - 1).toFixed(1)},0.8`}
+                stroke="#040914"
+                strokeWidth={3.1}
+                strokeOpacity={0.78}
+              />
+              <path
+                d={`M${(iconBladeStart + 2).toFixed(1)},-5.6 C${(iconBladeStart + 9).toFixed(1)},7.8 ${(iconBladeStart + 15).toFixed(1)},7.2 ${(iconBladeStart + 20).toFixed(1)},-6.2 C${(iconBladeStart + 27).toFixed(1)},7.2 ${(iconBladeStart + 33).toFixed(1)},5.4 ${(iconBladeEnd - 1).toFixed(1)},0.8`}
+                stroke="#bae6fd"
+                strokeWidth={1.85}
+              />
+              <path
+                d={`M${(iconBladeStart + 2).toFixed(1)},-5.6 C${(iconBladeStart + 9).toFixed(1)},7.8 ${(iconBladeStart + 15).toFixed(1)},7.2 ${(iconBladeStart + 20).toFixed(1)},-6.2 C${(iconBladeStart + 27).toFixed(1)},7.2 ${(iconBladeStart + 33).toFixed(1)},5.4 ${(iconBladeEnd - 1).toFixed(1)},0.8`}
+                stroke="#ffffff"
+                strokeWidth={0.85}
+              />
+              {/* Curling Foam Spray Beads */}
+              <circle cx={iconBladeStart + 14} cy={-8.0} r={1.45} fill="#ffffff" stroke="#040914" strokeWidth={0.65} />
+              <circle cx={iconBladeStart + 27} cy={6.8} r={1.35} fill="#67e8f9" stroke="#040914" strokeWidth={0.65} />
             </g>
           )}
         </g>
@@ -1224,7 +1364,7 @@ export const ProceduralKatanaSvg: React.FC<ProceduralKatanaSvgProps> = React.mem
         strokeWidth="1.1"
       />
 
-      {/* Dense Thunder Energy Vortex Back-Glow behind Blade (Showcase Variant) */}
+      {/* Dense Elemental Energy Vortex Back-Glow behind Blade (Showcase Variant) */}
       {spec.bladeAura === 'thunder' && (
         <g fill="none" strokeLinejoin="round" strokeLinecap="round">
           <path
@@ -1243,6 +1383,50 @@ export const ProceduralKatanaSvg: React.FC<ProceduralKatanaSvgProps> = React.mem
             d={`M${(tsubaX + 8).toFixed(1)},${(baseY + 8.5).toFixed(1)} Q${(tsubaX + 42).toFixed(1)},${(baseY - 12.5).toFixed(1)} ${(tsubaX + 76).toFixed(1)},${(baseY + 7.2).toFixed(1)} Q${(tsubaX + 112).toFixed(1)},${(baseY - 12.2).toFixed(1)} ${(tsubaX + 148).toFixed(1)},${(baseY + 4.8).toFixed(1)} Q${(bladeEndX - 18).toFixed(1)},${(baseY - 11.2 - curvePx * 0.7).toFixed(1)} ${(bladeEndX - 2).toFixed(1)},${(baseY - curvePx * 0.85).toFixed(1)}`}
             stroke="#38bdf8"
             strokeWidth="4.6"
+            strokeOpacity="0.42"
+          />
+        </g>
+      )}
+      {spec.bladeAura === 'flame_taisho' && (
+        <g fill="none" strokeLinejoin="round" strokeLinecap="round">
+          <path
+            d={bladeBodyPath}
+            stroke="#dc2626"
+            strokeWidth="13.2"
+            strokeOpacity="0.28"
+          />
+          <path
+            d={bladeBodyPath}
+            stroke="#f97316"
+            strokeWidth="8.2"
+            strokeOpacity="0.38"
+          />
+          <path
+            d={`M${(tsubaX + 8).toFixed(1)},${(baseY + 8.6).toFixed(1)} Q${(tsubaX + 40).toFixed(1)},${(baseY - 13.4).toFixed(1)} ${(tsubaX + 74).toFixed(1)},${(baseY + 7.4).toFixed(1)} Q${(tsubaX + 110).toFixed(1)},${(baseY - 13.0).toFixed(1)} ${(tsubaX + 146).toFixed(1)},${(baseY + 5.2).toFixed(1)} Q${(bladeEndX - 18).toFixed(1)},${(baseY - 11.8 - curvePx * 0.7).toFixed(1)} ${(bladeEndX - 2).toFixed(1)},${(baseY - curvePx * 0.85).toFixed(1)}`}
+            stroke="#fb923c"
+            strokeWidth="5.2"
+            strokeOpacity="0.44"
+          />
+        </g>
+      )}
+      {spec.bladeAura === 'water_contour' && (
+        <g fill="none" strokeLinejoin="round" strokeLinecap="round">
+          <path
+            d={bladeBodyPath}
+            stroke="#0369a1"
+            strokeWidth="13.0"
+            strokeOpacity="0.28"
+          />
+          <path
+            d={bladeBodyPath}
+            stroke="#22d3ee"
+            strokeWidth="7.8"
+            strokeOpacity="0.36"
+          />
+          <path
+            d={`M${(tsubaX + 8).toFixed(1)},${(baseY + 8.2).toFixed(1)} C${(tsubaX + 34).toFixed(1)},${(baseY - 13.2).toFixed(1)} ${(tsubaX + 54).toFixed(1)},${(baseY - 11.5).toFixed(1)} ${(tsubaX + 76).toFixed(1)},${(baseY + 7.4).toFixed(1)} C${(tsubaX + 104).toFixed(1)},${(baseY - 12.6).toFixed(1)} ${(tsubaX + 128).toFixed(1)},${(baseY - 10.4).toFixed(1)} ${(tsubaX + 148).toFixed(1)},${(baseY + 5.0).toFixed(1)} Q${(bladeEndX - 18).toFixed(1)},${(baseY - 11.0 - curvePx * 0.7).toFixed(1)} ${(bladeEndX - 2).toFixed(1)},${(baseY - curvePx * 0.85).toFixed(1)}`}
+            stroke="#38bdf8"
+            strokeWidth="4.8"
             strokeOpacity="0.42"
           />
         </g>
@@ -1583,6 +1767,120 @@ export const ProceduralKatanaSvg: React.FC<ProceduralKatanaSvgProps> = React.mem
               fill={sp.fill}
               stroke="#090d1a"
               strokeWidth="0.4"
+            />
+          ))}
+        </g>
+      )}
+
+      {/* Intense Foreground Roaring Living Flame Scrolls & Embers (Showcase Variant) */}
+      {spec.bladeAura === 'flame_taisho' && (
+        <g fill="none" strokeLinecap="round" strokeLinejoin="round">
+          {/* Outer Crimson-to-Orange Roaring Flame Ribbon */}
+          <path
+            d={`M${(tsubaX + 6).toFixed(1)},${(baseY - 7.8).toFixed(1)} Q${(tsubaX + 26).toFixed(1)},${(baseY + 11.5).toFixed(1)} ${(tsubaX + 48).toFixed(1)},${(baseY - 10.6).toFixed(1)} Q${(tsubaX + 74).toFixed(1)},${(baseY + 10.4).toFixed(1)} ${(tsubaX + 100).toFixed(1)},${(baseY - 11.4).toFixed(1)} Q${(tsubaX + 126).toFixed(1)},${(baseY + 8.6 - curvePx * 0.35).toFixed(1)} ${(bladeEndX - 24).toFixed(1)},${(baseY - 10.8 - curvePx * 0.65).toFixed(1)} Q${(bladeEndX - 10).toFixed(1)},${(baseY + 3.2 - curvePx * 0.85).toFixed(1)} ${(bladeEndX + 1).toFixed(1)},${(baseY - 6.0 - curvePx * 0.92).toFixed(1)}`}
+            stroke="#140403"
+            strokeWidth="3.8"
+            strokeOpacity="0.82"
+          />
+          <path
+            d={`M${(tsubaX + 6).toFixed(1)},${(baseY - 7.8).toFixed(1)} Q${(tsubaX + 26).toFixed(1)},${(baseY + 11.5).toFixed(1)} ${(tsubaX + 48).toFixed(1)},${(baseY - 10.6).toFixed(1)} Q${(tsubaX + 74).toFixed(1)},${(baseY + 10.4).toFixed(1)} ${(tsubaX + 100).toFixed(1)},${(baseY - 11.4).toFixed(1)} Q${(tsubaX + 126).toFixed(1)},${(baseY + 8.6 - curvePx * 0.35).toFixed(1)} ${(bladeEndX - 24).toFixed(1)},${(baseY - 10.8 - curvePx * 0.65).toFixed(1)} Q${(bladeEndX - 10).toFixed(1)},${(baseY + 3.2 - curvePx * 0.85).toFixed(1)} ${(bladeEndX + 1).toFixed(1)},${(baseY - 6.0 - curvePx * 0.92).toFixed(1)}`}
+            stroke="#dc2626"
+            strokeWidth="2.55"
+          />
+          <path
+            d={`M${(tsubaX + 6).toFixed(1)},${(baseY - 7.8).toFixed(1)} Q${(tsubaX + 26).toFixed(1)},${(baseY + 11.5).toFixed(1)} ${(tsubaX + 48).toFixed(1)},${(baseY - 10.6).toFixed(1)} Q${(tsubaX + 74).toFixed(1)},${(baseY + 10.4).toFixed(1)} ${(tsubaX + 100).toFixed(1)},${(baseY - 11.4).toFixed(1)} Q${(tsubaX + 126).toFixed(1)},${(baseY + 8.6 - curvePx * 0.35).toFixed(1)} ${(bladeEndX - 24).toFixed(1)},${(baseY - 10.8 - curvePx * 0.65).toFixed(1)} Q${(bladeEndX - 10).toFixed(1)},${(baseY + 3.2 - curvePx * 0.85).toFixed(1)} ${(bladeEndX + 1).toFixed(1)},${(baseY - 6.0 - curvePx * 0.92).toFixed(1)}`}
+            stroke="#f97316"
+            strokeWidth="1.45"
+          />
+          {/* Inner Solar-Yellow & Incandescent White-Gold Fire Stream */}
+          <path
+            d={`M${(tsubaX + 4).toFixed(1)},${(baseY + 7.4).toFixed(1)} Q${(tsubaX + 24).toFixed(1)},${(baseY - 12.2).toFixed(1)} ${(tsubaX + 46).toFixed(1)},${(baseY + 9.2).toFixed(1)} Q${(tsubaX + 72).toFixed(1)},${(baseY - 12.6).toFixed(1)} ${(tsubaX + 98).toFixed(1)},${(baseY + 8.8).toFixed(1)} Q${(tsubaX + 126).toFixed(1)},${(baseY - 11.8 - curvePx * 0.38).toFixed(1)} ${(bladeEndX - 20).toFixed(1)},${(baseY + 5.8 - curvePx * 0.68).toFixed(1)} Q${(bladeEndX - 8).toFixed(1)},${(baseY - 8.2 - curvePx * 0.88).toFixed(1)} ${(bladeEndX + 1).toFixed(1)},${(baseY + 0.8 - curvePx * 0.94).toFixed(1)}`}
+            stroke="#140403"
+            strokeWidth="3.5"
+            strokeOpacity="0.82"
+          />
+          <path
+            d={`M${(tsubaX + 4).toFixed(1)},${(baseY + 7.4).toFixed(1)} Q${(tsubaX + 24).toFixed(1)},${(baseY - 12.2).toFixed(1)} ${(tsubaX + 46).toFixed(1)},${(baseY + 9.2).toFixed(1)} Q${(tsubaX + 72).toFixed(1)},${(baseY - 12.6).toFixed(1)} ${(tsubaX + 98).toFixed(1)},${(baseY + 8.8).toFixed(1)} Q${(tsubaX + 126).toFixed(1)},${(baseY - 11.8 - curvePx * 0.38).toFixed(1)} ${(bladeEndX - 20).toFixed(1)},${(baseY + 5.8 - curvePx * 0.68).toFixed(1)} Q${(bladeEndX - 8).toFixed(1)},${(baseY - 8.2 - curvePx * 0.88).toFixed(1)} ${(bladeEndX + 1).toFixed(1)},${(baseY + 0.8 - curvePx * 0.94).toFixed(1)}`}
+            stroke="#facc15"
+            strokeWidth="2.1"
+          />
+          <path
+            d={`M${(tsubaX + 4).toFixed(1)},${(baseY + 7.4).toFixed(1)} Q${(tsubaX + 24).toFixed(1)},${(baseY - 12.2).toFixed(1)} ${(tsubaX + 46).toFixed(1)},${(baseY + 9.2).toFixed(1)} Q${(tsubaX + 72).toFixed(1)},${(baseY - 12.6).toFixed(1)} ${(tsubaX + 98).toFixed(1)},${(baseY + 8.8).toFixed(1)} Q${(tsubaX + 126).toFixed(1)},${(baseY - 11.8 - curvePx * 0.38).toFixed(1)} ${(bladeEndX - 20).toFixed(1)},${(baseY + 5.8 - curvePx * 0.68).toFixed(1)} Q${(bladeEndX - 8).toFixed(1)},${(baseY - 8.2 - curvePx * 0.88).toFixed(1)} ${(bladeEndX + 1).toFixed(1)},${(baseY + 0.8 - curvePx * 0.94).toFixed(1)}`}
+            stroke="#fffbeb"
+            strokeWidth="0.85"
+          />
+          {/* Floating Incandescent Flame Embers */}
+          {[
+            { x: tsubaX + 34, y: baseY - 12.4, r: 2.0, fill: '#fde047' },
+            { x: tsubaX + 78, y: baseY + 10.8, r: 1.8, fill: '#f97316' },
+            { x: tsubaX + 114, y: baseY - 12.8, r: 2.2, fill: '#fffbeb' },
+            { x: bladeEndX - 24, y: baseY - 11.2 - curvePx * 0.68, r: 1.9, fill: '#fde047' },
+          ].map((em, eIdx) => (
+            <circle
+              key={eIdx}
+              cx={em.x}
+              cy={em.y}
+              r={em.r}
+              fill={em.fill}
+              stroke="#140403"
+              strokeWidth="0.55"
+            />
+          ))}
+        </g>
+      )}
+
+      {/* Intense Foreground Swirling Hokusai Water Currents & Foam Crests (Showcase Variant) */}
+      {spec.bladeAura === 'water_contour' && (
+        <g fill="none" strokeLinecap="round" strokeLinejoin="round">
+          {/* Deep Ocean-Blue & Vibrant Cyan Fluid Wave Ribbon */}
+          <path
+            d={`M${(tsubaX + 6).toFixed(1)},${(baseY - 7.6).toFixed(1)} C${(tsubaX + 24).toFixed(1)},${(baseY + 11.8).toFixed(1)} ${(tsubaX + 36).toFixed(1)},${(baseY + 10.4).toFixed(1)} ${(tsubaX + 50).toFixed(1)},${(baseY - 10.2).toFixed(1)} C${(tsubaX + 70).toFixed(1)},${(baseY + 11.0).toFixed(1)} ${(tsubaX + 86).toFixed(1)},${(baseY + 9.4).toFixed(1)} ${(tsubaX + 102).toFixed(1)},${(baseY - 10.8).toFixed(1)} C${(tsubaX + 124).toFixed(1)},${(baseY + 9.0 - curvePx * 0.32).toFixed(1)} ${(tsubaX + 140).toFixed(1)},${(baseY + 6.8 - curvePx * 0.45).toFixed(1)} ${(bladeEndX - 22).toFixed(1)},${(baseY - 10.2 - curvePx * 0.65).toFixed(1)} Q${(bladeEndX - 8).toFixed(1)},${(baseY + 2.8 - curvePx * 0.85).toFixed(1)} ${(bladeEndX + 1).toFixed(1)},${(baseY - 5.6 - curvePx * 0.92).toFixed(1)}`}
+            stroke="#040914"
+            strokeWidth="3.8"
+            strokeOpacity="0.82"
+          />
+          <path
+            d={`M${(tsubaX + 6).toFixed(1)},${(baseY - 7.6).toFixed(1)} C${(tsubaX + 24).toFixed(1)},${(baseY + 11.8).toFixed(1)} ${(tsubaX + 36).toFixed(1)},${(baseY + 10.4).toFixed(1)} ${(tsubaX + 50).toFixed(1)},${(baseY - 10.2).toFixed(1)} C${(tsubaX + 70).toFixed(1)},${(baseY + 11.0).toFixed(1)} ${(tsubaX + 86).toFixed(1)},${(baseY + 9.4).toFixed(1)} ${(tsubaX + 102).toFixed(1)},${(baseY - 10.8).toFixed(1)} C${(tsubaX + 124).toFixed(1)},${(baseY + 9.0 - curvePx * 0.32).toFixed(1)} ${(tsubaX + 140).toFixed(1)},${(baseY + 6.8 - curvePx * 0.45).toFixed(1)} ${(bladeEndX - 22).toFixed(1)},${(baseY - 10.2 - curvePx * 0.65).toFixed(1)} Q${(bladeEndX - 8).toFixed(1)},${(baseY + 2.8 - curvePx * 0.85).toFixed(1)} ${(bladeEndX + 1).toFixed(1)},${(baseY - 5.6 - curvePx * 0.92).toFixed(1)}`}
+            stroke="#0284c7"
+            strokeWidth="2.5"
+          />
+          <path
+            d={`M${(tsubaX + 6).toFixed(1)},${(baseY - 7.6).toFixed(1)} C${(tsubaX + 24).toFixed(1)},${(baseY + 11.8).toFixed(1)} ${(tsubaX + 36).toFixed(1)},${(baseY + 10.4).toFixed(1)} ${(tsubaX + 50).toFixed(1)},${(baseY - 10.2).toFixed(1)} C${(tsubaX + 70).toFixed(1)},${(baseY + 11.0).toFixed(1)} ${(tsubaX + 86).toFixed(1)},${(baseY + 9.4).toFixed(1)} ${(tsubaX + 102).toFixed(1)},${(baseY - 10.8).toFixed(1)} C${(tsubaX + 124).toFixed(1)},${(baseY + 9.0 - curvePx * 0.32).toFixed(1)} ${(tsubaX + 140).toFixed(1)},${(baseY + 6.8 - curvePx * 0.45).toFixed(1)} ${(bladeEndX - 22).toFixed(1)},${(baseY - 10.2 - curvePx * 0.65).toFixed(1)} Q${(bladeEndX - 8).toFixed(1)},${(baseY + 2.8 - curvePx * 0.85).toFixed(1)} ${(bladeEndX + 1).toFixed(1)},${(baseY - 5.6 - curvePx * 0.92).toFixed(1)}`}
+            stroke="#22d3ee"
+            strokeWidth="1.3"
+          />
+          {/* Counter-Flowing Foamy White & Aqua Whirlpool Ribbon */}
+          <path
+            d={`M${(tsubaX + 4).toFixed(1)},${(baseY + 7.2).toFixed(1)} C${(tsubaX + 22).toFixed(1)},${(baseY - 12.0).toFixed(1)} ${(tsubaX + 36).toFixed(1)},${(baseY - 10.2).toFixed(1)} ${(tsubaX + 48).toFixed(1)},${(baseY + 8.8).toFixed(1)} C${(tsubaX + 68).toFixed(1)},${(baseY - 12.2).toFixed(1)} ${(tsubaX + 84).toFixed(1)},${(baseY - 10.4).toFixed(1)} ${(tsubaX + 100).toFixed(1)},${(baseY + 8.4).toFixed(1)} C${(tsubaX + 122).toFixed(1)},${(baseY - 11.4 - curvePx * 0.36).toFixed(1)} ${(tsubaX + 138).toFixed(1)},${(baseY - 9.2 - curvePx * 0.50).toFixed(1)} ${(bladeEndX - 18).toFixed(1)},${(baseY + 5.4 - curvePx * 0.68).toFixed(1)} Q${(bladeEndX - 7).toFixed(1)},${(baseY - 7.6 - curvePx * 0.88).toFixed(1)} ${(bladeEndX + 1).toFixed(1)},${(baseY + 0.8 - curvePx * 0.94).toFixed(1)}`}
+            stroke="#040914"
+            strokeWidth="3.4"
+            strokeOpacity="0.8"
+          />
+          <path
+            d={`M${(tsubaX + 4).toFixed(1)},${(baseY + 7.2).toFixed(1)} C${(tsubaX + 22).toFixed(1)},${(baseY - 12.0).toFixed(1)} ${(tsubaX + 36).toFixed(1)},${(baseY - 10.2).toFixed(1)} ${(tsubaX + 48).toFixed(1)},${(baseY + 8.8).toFixed(1)} C${(tsubaX + 68).toFixed(1)},${(baseY - 12.2).toFixed(1)} ${(tsubaX + 84).toFixed(1)},${(baseY - 10.4).toFixed(1)} ${(tsubaX + 100).toFixed(1)},${(baseY + 8.4).toFixed(1)} C${(tsubaX + 122).toFixed(1)},${(baseY - 11.4 - curvePx * 0.36).toFixed(1)} ${(tsubaX + 138).toFixed(1)},${(baseY - 9.2 - curvePx * 0.50).toFixed(1)} ${(bladeEndX - 18).toFixed(1)},${(baseY + 5.4 - curvePx * 0.68).toFixed(1)} Q${(bladeEndX - 7).toFixed(1)},${(baseY - 7.6 - curvePx * 0.88).toFixed(1)} ${(bladeEndX + 1).toFixed(1)},${(baseY + 0.8 - curvePx * 0.94).toFixed(1)}`}
+            stroke="#67e8f9"
+            strokeWidth="2.0"
+          />
+          <path
+            d={`M${(tsubaX + 4).toFixed(1)},${(baseY + 7.2).toFixed(1)} C${(tsubaX + 22).toFixed(1)},${(baseY - 12.0).toFixed(1)} ${(tsubaX + 36).toFixed(1)},${(baseY - 10.2).toFixed(1)} ${(tsubaX + 48).toFixed(1)},${(baseY + 8.8).toFixed(1)} C${(tsubaX + 68).toFixed(1)},${(baseY - 12.2).toFixed(1)} ${(tsubaX + 84).toFixed(1)},${(baseY - 10.4).toFixed(1)} ${(tsubaX + 100).toFixed(1)},${(baseY + 8.4).toFixed(1)} C${(tsubaX + 122).toFixed(1)},${(baseY - 11.4 - curvePx * 0.36).toFixed(1)} ${(tsubaX + 138).toFixed(1)},${(baseY - 9.2 - curvePx * 0.50).toFixed(1)} ${(bladeEndX - 18).toFixed(1)},${(baseY + 5.4 - curvePx * 0.68).toFixed(1)} Q${(bladeEndX - 7).toFixed(1)},${(baseY - 7.6 - curvePx * 0.88).toFixed(1)} ${(bladeEndX + 1).toFixed(1)},${(baseY + 0.8 - curvePx * 0.94).toFixed(1)}`}
+            stroke="#ffffff"
+            strokeWidth="0.95"
+          />
+          {/* Floating Foamy Sea-Spray Beads */}
+          {[
+            { x: tsubaX + 32, y: baseY - 12.2, r: 2.1, fill: '#ffffff' },
+            { x: tsubaX + 76, y: baseY + 10.4, r: 1.9, fill: '#67e8f9' },
+            { x: tsubaX + 114, y: baseY - 12.4, r: 2.2, fill: '#ffffff' },
+            { x: bladeEndX - 22, y: baseY - 10.8 - curvePx * 0.66, r: 2.0, fill: '#e0f2fe' },
+          ].map((dr, dIdx) => (
+            <circle
+              key={dIdx}
+              cx={dr.x}
+              cy={dr.y}
+              r={dr.r}
+              fill={dr.fill}
+              stroke="#040914"
+              strokeWidth="0.6"
             />
           ))}
         </g>
