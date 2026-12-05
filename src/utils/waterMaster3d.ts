@@ -11,6 +11,7 @@ import {
   createUkiyoeSlashPool,
   type UkiyoeSlashQuality,
 } from './ukiyoeSlashVfx';
+import { createBreathingSculptVfxPool } from './breathingFormSculptVfx';
 
 export const WATER_HOUSE_ID = 8;
 export const WATER_HOUSE_CENTER: Vec2XZ = { x: 0, z: 1500 }; // 1,500m (1.5 km) straight South (+Z) of Village 1
@@ -973,7 +974,8 @@ export function createWaterCombatVfxSystem(scene: THREE.Scene): WaterCombatVfxSy
   root.name = 'WaterCombatVfxRoot';
   scene.add(root);
 
-  const ukiyoeSlashPool = createUkiyoeSlashPool(root, 'water', 16, 12);
+  const ukiyoeSlashPool = createUkiyoeSlashPool(root, 'water', 30, 16);
+  const waterDragonSculpt = createBreathingSculptVfxPool(root, 'water_dragon', 2);
 
   const crescentTex = createUkiyoeWaterCrescentTexture();
   const crescentGeo = new THREE.PlaneGeometry(3.35, 3.35);
@@ -1663,174 +1665,420 @@ export function createWaterCombatVfxSystem(scene: THREE.Scene): WaterCombatVfxSy
     quality = 'alta'
   ) => {
     const yaw = Math.atan2(fwd.x, fwd.z);
-    const ribbonYaw = yaw + Math.PI * 0.5;
-    const mult = quality === 'baixa' ? 0.5 : 1.0;
+    const mult = quality === 'baixa' ? 0.55 : 1.0;
+    const uq: UkiyoeSlashQuality =
+      quality === 'desativado' ? 'desativado' : quality === 'baixa' ? 'baixa' : 'alta';
+    if (uq === 'desativado') return;
 
     if (formIndex === 1) {
-      // 1st Form: Minamo Giri — clean horizontal surface wave + single curling foam crest
-      spawnCrescent(origin.x + fwd.x * 2.2, origin.y + 1.15, origin.z + fwd.z * 2.2, yaw, 0.04, 0, 1.15, 2.65, 0.44, 8.6, 0xffffff, fwd.x * 7.8, fwd.z * 7.8);
-      spawnRing(origin.x + fwd.x * 1.2, origin.y + 0.28, origin.z + fwd.z * 1.2, 0.5, 3.5, 0.38, 0x38bdf8, 0, 0, 0.35, 3.4);
-      spawnDodgePlume(origin.x + fwd.x * 2.0, origin.y + 0.12, origin.z + fwd.z * 2.0, yaw, 0.14, 0.58, 1.35, 0.38, fwd.x * 3.8, 1.2, fwd.z * 3.8);
-    } else if (formIndex === 2) {
-      // 2nd Form: Mizu Guruma — crisp vertical spinning Ukiyo-e water wheel
-      spawnCrescent(origin.x + fwd.x * 1.8, origin.y + 1.5, origin.z + fwd.z * 1.8, yaw, Math.PI * 0.48, 0.08, 1.05, 2.7, 0.54, 13.5, 0xe0f2fe, fwd.x * 5.8, fwd.z * 5.8);
-      spawnRing(origin.x + fwd.x * 1.7, origin.y + 1.45, origin.z + fwd.z * 1.7, 0.5, 3.0, 0.48, 0x38bdf8, Math.PI * 0.5, yaw + Math.PI * 0.5, 0.12, 7.2);
-      for (let i = 0; i < 2; i++) {
-        const a = i * Math.PI;
-        spawnDodgePlume(origin.x + fwd.x * (1.6 + Math.cos(a) * 0.8), origin.y + 1.2 + Math.sin(a) * 0.7, origin.z + fwd.z * (1.6 + Math.cos(a) * 0.8), ribbonYaw, a * 0.2, 0.5, 1.2, 0.4, fwd.x * 4.2, Math.cos(a) * 1.5, fwd.z * 4.2);
-      }
-    } else if (formIndex === 3) {
-      // 3rd Form: Ryūryū Mai — graceful serpentine flowing waves (lean & readable)
-      for (let i = 0; i < 2; i++) {
-        const side = i === 0 ? -1 : 1;
-        spawnCrescent(
-          origin.x + fwd.x * (1.9 + i * 1.1) + right.x * side * 0.85,
-          origin.y + 1.08 + i * 0.18,
-          origin.z + fwd.z * (1.9 + i * 1.1) + right.z * side * 0.85,
-          yaw + side * 0.32,
-          side * 0.35,
-          0,
-          0.95,
-          2.3,
-          0.5,
-          side * 8.8,
-          0xffffff,
-          fwd.x * 6.2,
-          fwd.z * 6.2
+      // 1ª Forma: Minamo Giri — razor-flat 180° horizontal Ukiyo-e surface wave + calm ground ripple
+      ukiyoeSlashPool.emitCustomArc(
+        {
+          x: origin.x + fwd.x * 1.1,
+          y: origin.y + 1.12,
+          z: origin.z + fwd.z * 1.1,
+          yaw: yaw - 0.16,
+          pitch: 0.03,
+          roll: 0.04,
+          sweepDir: -1,
+          startScale: 1.15,
+          endScale: 1.65,
+          duration: 0.46,
+          spinRate: -2.2,
+          vx: fwd.x * 4.2,
+          vz: fwd.z * 4.2,
+          variant: 'primary',
+        },
+        uq
+      );
+      if (uq !== 'baixa') {
+        ukiyoeSlashPool.emitCustomArc(
+          {
+            x: origin.x + fwd.x * 1.35,
+            y: origin.y + 1.18,
+            z: origin.z + fwd.z * 1.35,
+            yaw: yaw - 0.06,
+            pitch: -0.04,
+            roll: -0.06,
+            sweepDir: -1,
+            startScale: 1.2,
+            endScale: 1.78,
+            duration: 0.42,
+            spinRate: -2.6,
+            vx: fwd.x * 5.0,
+            vz: fwd.z * 5.0,
+            opacity: 0.78,
+            variant: 'accent',
+          },
+          uq
         );
       }
-      spawnDodgeTrailRibbon(origin.x + fwd.x * 2.0, origin.y + 0.95, origin.z + fwd.z * 2.0, ribbonYaw, 0.22, 0.85, 1.65, 0.78, 1.25, 0.46, 0.3, fwd.x * 5.0, fwd.z * 5.0);
-    } else if (formIndex === 4) {
-      // 4th Form: Uchishio — 2 surging crashing tide waves
-      for (let i = 0; i < 2; i++) {
-        spawnCrescent(origin.x + fwd.x * (1.8 + i * 1.2), origin.y + 0.92 + i * 0.35, origin.z + fwd.z * (1.8 + i * 1.2), yaw, (i === 0 ? -0.35 : 0.35), 0, 1.02 + i * 0.14, 2.6, 0.52, 8.2, 0xffffff, fwd.x * 7.2, fwd.z * 7.2);
+      spawnRing(origin.x + fwd.x * 1.4, origin.y + 0.18, origin.z + fwd.z * 1.4, 0.55, 4.1, 0.42, 0x38bdf8, 0, 0, 0.2, 3.6);
+      spawnRing(origin.x + fwd.x * 2.2, origin.y + 0.22, origin.z + fwd.z * 2.2, 0.4, 3.1, 0.36, 0xe0f2fe, 0, 0, 0.15, 4.4);
+    } else if (formIndex === 2) {
+      // 2ª Forma: Mizu Guruma — iconic vertical 360° spinning Ukiyo-e Water Wheel!
+      ukiyoeSlashPool.emitCustomArc(
+        {
+          x: origin.x + fwd.x * 1.2,
+          y: origin.y + 1.48,
+          z: origin.z + fwd.z * 1.2,
+          yaw: yaw + Math.PI * 0.5,
+          pitch: 0,
+          roll: Math.PI * 0.5,
+          sweepDir: 1,
+          startScale: 1.02,
+          endScale: 1.48,
+          duration: 0.56,
+          spinRate: 5.4,
+          vx: fwd.x * 5.4,
+          vy: 0.7,
+          vz: fwd.z * 5.4,
+          variant: 'wheel',
+        },
+        uq
+      );
+      if (uq !== 'baixa') {
+        ukiyoeSlashPool.emitCustomArc(
+          {
+            x: origin.x + fwd.x * 1.35,
+            y: origin.y + 1.54,
+            z: origin.z + fwd.z * 1.35,
+            yaw: yaw + Math.PI * 0.5,
+            pitch: 0.08,
+            roll: Math.PI * 0.5,
+            sweepDir: 1,
+            startScale: 1.08,
+            endScale: 1.58,
+            duration: 0.5,
+            spinRate: 6.2,
+            vx: fwd.x * 5.8,
+            vy: 0.75,
+            vz: fwd.z * 5.8,
+            opacity: 0.78,
+            variant: 'accent',
+          },
+          uq
+        );
       }
-      spawnDodgePlume(origin.x + fwd.x * 2.3, origin.y + 0.2, origin.z + fwd.z * 2.3, yaw, 0.15, 0.65, 1.5, 0.44, fwd.x * 4.2, 1.7, fwd.z * 4.2);
-      spawnRing(origin.x + fwd.x * 2.2, origin.y + 0.26, origin.z + fwd.z * 2.2, 0.6, 4.4, 0.46, 0x0284c7, 0, 0, 0.6, 3.6);
+      spawnRing(origin.x + fwd.x * 1.5, origin.y + 1.45, origin.z + fwd.z * 1.5, 0.45, 3.2, 0.48, 0x38bdf8, Math.PI * 0.5, yaw + Math.PI * 0.5, 0.3, 7.6);
+    } else if (formIndex === 3) {
+      // 3ª Forma: Ryūryū Mai — graceful serpentine flowing Ukiyo-e wave ribbons
+      for (let i = 0; i < 3; i++) {
+        const side: 1 | -1 = i % 2 === 0 ? -1 : 1;
+        ukiyoeSlashPool.emitCustomArc(
+          {
+            x: origin.x + fwd.x * (0.95 + i * 1.15) + right.x * side * 0.72,
+            y: origin.y + 1.04 + (i % 2) * 0.22,
+            z: origin.z + fwd.z * (0.95 + i * 1.15) + right.z * side * 0.72,
+            yaw: yaw + side * 0.28,
+            pitch: side * 0.14,
+            roll: side * 0.42,
+            sweepDir: side,
+            startScale: 0.94,
+            endScale: 1.38,
+            duration: 0.52,
+            spinRate: side * 2.8,
+            vx: fwd.x * 4.8 + right.x * side * 1.2,
+            vz: fwd.z * 4.8 + right.z * side * 1.2,
+            variant: i === 1 ? 'accent' : 'primary',
+            opacity: i === 1 ? 0.82 : 0.98,
+          },
+          uq
+        );
+      }
+      spawnRing(origin.x + fwd.x * 1.5, origin.y + 0.18, origin.z + fwd.z * 1.5, 0.5, 4.2, 0.46, 0x0284c7, 0, 0, 0.2, 4.0);
+    } else if (formIndex === 4) {
+      // 4ª Forma: Uchishio — 3 surging stacked crashing tide waves
+      const rolls = [0.48, -0.52, 0.12];
+      for (let i = 0; i < 3; i++) {
+        const s: 1 | -1 = i % 2 === 0 ? -1 : 1;
+        ukiyoeSlashPool.emitCustomArc(
+          {
+            x: origin.x + fwd.x * (1.0 + i * 0.92),
+            y: origin.y + 0.95 + i * 0.24,
+            z: origin.z + fwd.z * (1.0 + i * 0.92),
+            yaw: yaw + s * 0.12,
+            pitch: (i - 1) * 0.14,
+            roll: rolls[i],
+            sweepDir: s,
+            startScale: 1.0 + i * 0.12,
+            endScale: 1.48 + i * 0.16,
+            duration: 0.54,
+            spinRate: s * 2.6,
+            vx: fwd.x * (4.6 + i * 1.1),
+            vz: fwd.z * (4.6 + i * 1.1),
+            variant: i === 1 ? 'accent' : 'primary',
+            opacity: i === 1 ? 0.84 : 1.0,
+          },
+          uq
+        );
+      }
+      spawnRing(origin.x + fwd.x * 2.1, origin.y + 0.22, origin.z + fwd.z * 2.1, 0.6, 5.1, 0.5, 0x0284c7, 0, 0, 0.35, 3.8);
     } else if (formIndex === 5) {
-      // 5th Form: Kanten no Jiu — serene falling rain & luminous arc
-      spawnCrescent(origin.x + fwd.x * 2.1, origin.y + 1.38, origin.z + fwd.z * 2.1, yaw, 0.2, 0, 1.2, 2.85, 0.58, 5.2, 0xe0f2fe, fwd.x * 4.0, fwd.z * 4.0);
-      spawnRing(origin.x + fwd.x * 2.1, origin.y + 0.25, origin.z + fwd.z * 2.1, 0.5, 5.0, 0.62, 0xbae6fd, 0, 0, 2.0, 1.6);
-      const rainCount = Math.round(10 * mult);
+      // 5ª Forma: Kanten no Jiu — serene merciful translucent Ukiyo-e arc + silky silver-cyan falling rain threads
+      ukiyoeSlashPool.emitCustomArc(
+        {
+          x: origin.x + fwd.x * 1.15,
+          y: origin.y + 1.32,
+          z: origin.z + fwd.z * 1.15,
+          yaw: yaw - 0.12,
+          pitch: -0.14,
+          roll: 0.32,
+          sweepDir: -1,
+          startScale: 1.18,
+          endScale: 1.72,
+          duration: 0.62,
+          spinRate: -1.6,
+          vx: fwd.x * 2.8,
+          vz: fwd.z * 2.8,
+          opacity: 0.92,
+          variant: 'primary',
+        },
+        uq
+      );
+      if (uq !== 'baixa') {
+        ukiyoeSlashPool.emitCustomArc(
+          {
+            x: origin.x + fwd.x * 1.3,
+            y: origin.y + 1.38,
+            z: origin.z + fwd.z * 1.3,
+            yaw: yaw + 0.08,
+            pitch: -0.18,
+            roll: 0.18,
+            sweepDir: -1,
+            startScale: 1.24,
+            endScale: 1.85,
+            duration: 0.58,
+            spinRate: -1.8,
+            vx: fwd.x * 3.1,
+            vz: fwd.z * 3.1,
+            opacity: 0.72,
+            variant: 'accent',
+          },
+          uq
+        );
+      }
+      spawnRing(origin.x + fwd.x * 1.9, origin.y + 0.22, origin.z + fwd.z * 1.9, 0.5, 5.4, 0.66, 0xbae6fd, 0, 0, 0.8, 1.4);
+      const rainCount = Math.round(14 * mult);
       for (let r = 0; r < rainCount; r++) {
         const a = Math.random() * Math.PI * 2;
-        const rad = Math.random() * 4.0;
+        const rad = Math.random() * 4.2;
         spawnDrop(
-          origin.x + fwd.x * 2.0 + Math.cos(a) * rad,
-          origin.y + 3.6 + Math.random() * 2.6,
-          origin.z + fwd.z * 2.0 + Math.sin(a) * rad,
+          origin.x + fwd.x * 1.8 + Math.cos(a) * rad,
+          origin.y + 3.8 + Math.random() * 2.6,
+          origin.z + fwd.z * 1.8 + Math.sin(a) * rad,
           0,
-          -5.8 - Math.random() * 3.0,
+          -6.8 - Math.random() * 3.0,
           0,
-          0.85 + Math.random() * 0.35,
-          0.65 + Math.random() * 0.25,
-          4.5,
+          0.42 + Math.random() * 0.22,
+          0.62 + Math.random() * 0.24,
+          4.0,
           0,
           origin.x,
           origin.z,
-          4.0
+          5.6
         );
       }
     } else if (formIndex === 6) {
-      // 6th Form: Nejire Uzu — clean 360° whirlpool vortex
-      for (let r = 0; r < 2; r++) {
-        spawnCrescent(origin.x, origin.y + 0.75 + r * 0.65, origin.z, yaw + r * Math.PI, 0.15 * (r === 0 ? -1 : 1), 0, 1.15, 3.1, 0.64, 13.0, r === 0 ? 0xffffff : 0xe0f2fe);
-        spawnRing(origin.x, origin.y + 0.35 + r * 0.7, origin.z, 0.8, 5.8 - r * 0.5, 0.62, r === 0 ? 0x0284c7 : 0x7dd3fc, 0, 0, 2.0, 5.8);
-        const a = r * Math.PI;
-        spawnDodgePlume(origin.x + Math.cos(a) * 1.7, origin.y + 0.25 + r * 0.3, origin.z + Math.sin(a) * 1.7, a + Math.PI * 0.5, 0.2, 0.65, 1.55, 0.54, -Math.sin(a) * 3.0, 1.8, Math.cos(a) * 3.0);
+      // 6ª Forma: Nejire Uzu — towering 360° twisting Ukiyo-e Whirlpool column!
+      for (let r = 0; r < 3; r++) {
+        ukiyoeSlashPool.emitCustomArc(
+          {
+            x: origin.x,
+            y: origin.y + 0.68 + r * 0.58,
+            z: origin.z,
+            yaw: yaw + r * 2.1,
+            pitch: (r - 1) * 0.14,
+            roll: (r % 2 === 0 ? 1 : -1) * 0.22,
+            sweepDir: 1,
+            startScale: 0.96 + r * 0.14,
+            endScale: 1.56 + r * 0.2,
+            duration: 0.66,
+            spinRate: 4.8 + r * 0.8,
+            vy: 0.85,
+            variant: r === 1 ? 'accent' : 'wheel',
+            opacity: r === 1 ? 0.8 : 0.96,
+          },
+          uq
+        );
+        spawnRing(origin.x, origin.y + 0.25 + r * 0.65, origin.z, 0.7, 5.8 - r * 0.55, 0.64, r % 2 === 0 ? 0x0284c7 : 0x7dd3fc, 0, 0, 2.2, 6.2);
       }
     } else if (formIndex === 7) {
-      // 7th Form: Shizuku Hamon Tsuki — ultra-fast thrust with 3 concentric ripple rings & jet ribbon
-      for (let r = 0; r < 3; r++) {
+      // 7ª Forma: Shizuku Hamon Tsuki — ultra-fast piercing water lance through concentric ripple rings!
+      for (let r = 0; r < 4; r++) {
         spawnRing(
-          origin.x + fwd.x * (1.8 + r * 1.9),
-          origin.y + 1.15,
-          origin.z + fwd.z * (1.8 + r * 1.9),
-          0.28,
-          2.45 + r * 0.4,
-          0.42,
+          origin.x + fwd.x * (1.4 + r * 1.85),
+          origin.y + 1.14,
+          origin.z + fwd.z * (1.4 + r * 1.85),
+          0.22,
+          2.2 + r * 0.42,
+          0.44,
           r % 2 === 0 ? 0xe0f2fe : 0x38bdf8,
           Math.PI * 0.5,
           yaw,
           0,
-          4.8
+          5.2
         );
       }
-      spawnDodgeTrailRibbon(origin.x + fwd.x * 3.0, origin.y + 1.15, origin.z + fwd.z * 3.0, ribbonYaw, 0, 1.0, 2.3, 0.6, 0.95, 0.38, 0, fwd.x * 12.5, fwd.z * 12.5, 0xe0f2fe);
-      spawnCrescent(origin.x + fwd.x * 2.8, origin.y + 1.15, origin.z + fwd.z * 2.8, yaw, 0, 0, 0.85, 2.15, 0.4, 5.5, 0xe0f2fe, fwd.x * 15, fwd.z * 15);
+      ukiyoeSlashPool.emitCustomArc(
+        {
+          x: origin.x + fwd.x * 2.1,
+          y: origin.y + 1.14,
+          z: origin.z + fwd.z * 2.1,
+          yaw,
+          pitch: 0.02,
+          roll: 0.06,
+          sweepDir: 1,
+          startScale: 0.72,
+          endScale: 1.32,
+          duration: 0.42,
+          spinRate: 1.6,
+          vx: fwd.x * 13.5,
+          vz: fwd.z * 13.5,
+          variant: 'accent',
+          opacity: 0.92,
+        },
+        uq
+      );
+      ukiyoeSlashPool.emitImpactStarburst(
+        origin.clone().addScaledVector(fwd, 4.6).setY(origin.y + 1.14),
+        1.15,
+        uq
+      );
     } else if (formIndex === 8) {
-      // 8th Form: Takitsubo — plunging overhead waterfall basin cascade
-      spawnCrescent(origin.x + fwd.x * 2.2, origin.y + 1.7, origin.z + fwd.z * 2.2, yaw, -Math.PI * 0.48, 0, 1.25, 3.0, 0.56, -9.0, 0xffffff);
-      spawnDodgeTrailRibbon(origin.x + fwd.x * 2.2, origin.y + 2.3, origin.z + fwd.z * 2.2, yaw, Math.PI * 0.48, 1.1, 1.9, 1.05, 1.6, 0.48, -3.4, 0, 0, 0xe0f2fe);
-      for (let r = 0; r < 2; r++) {
-        spawnRing(origin.x + fwd.x * 2.3, origin.y + 0.18 + r * 0.35, origin.z + fwd.z * 2.3, 0.7, 6.4 - r * 1.0, 0.58, r === 0 ? 0x0284c7 : 0xe0f2fe, 0, 0, 2.0, 3.2);
-        const a = r * Math.PI;
-        spawnDodgePlume(origin.x + fwd.x * 2.3 + Math.cos(a) * 1.3, origin.y + 0.12, origin.z + fwd.z * 2.3 + Math.sin(a) * 1.3, a, 0.2, 0.75, 1.75, 0.48, Math.cos(a) * 3.0, 2.1, Math.sin(a) * 3.0);
-      }
-    } else if (formIndex === 9) {
-      // 9th Form: Suiryū Shibuki — 3 crisp zigzag splashing strikes
-      for (let c = 0; c < 3; c++) {
-        const sideSign = c % 2 === 0 ? 1 : -1;
-        spawnCrescent(
-          origin.x + fwd.x * (1.5 + c * 1.25) + right.x * sideSign * 0.75,
-          origin.y + 1.0 + (c % 2) * 0.25,
-          origin.z + fwd.z * (1.5 + c * 1.25) + right.z * sideSign * 0.75,
-          yaw + sideSign * 0.28,
-          sideSign * 0.48,
-          0,
-          0.9,
-          2.2,
-          0.54,
-          sideSign * 10.2,
-          0xffffff
+      // 8ª Forma: Takitsubo — plunging vertical overhead Ukiyo-e waterfall cascade + basin shockwaves!
+      ukiyoeSlashPool.emitCustomArc(
+        {
+          x: origin.x + fwd.x * 1.6,
+          y: origin.y + 1.95,
+          z: origin.z + fwd.z * 1.6,
+          yaw,
+          pitch: 0.24,
+          roll: -1.48,
+          sweepDir: 1,
+          startScale: 1.18,
+          endScale: 1.72,
+          duration: 0.58,
+          spinRate: 2.2,
+          vx: fwd.x * 2.4,
+          vy: -2.2,
+          vz: fwd.z * 2.4,
+          variant: 'primary',
+        },
+        uq
+      );
+      if (uq !== 'baixa') {
+        ukiyoeSlashPool.emitCustomArc(
+          {
+            x: origin.x + fwd.x * 1.85,
+            y: origin.y + 1.65,
+            z: origin.z + fwd.z * 1.85,
+            yaw: yaw + 0.16,
+            pitch: 0.18,
+            roll: -1.32,
+            sweepDir: 1,
+            startScale: 1.1,
+            endScale: 1.65,
+            duration: 0.54,
+            spinRate: 2.6,
+            vy: -2.4,
+            opacity: 0.8,
+            variant: 'accent',
+          },
+          uq
         );
-      }
-      spawnRing(origin.x + fwd.x * 2.4, origin.y + 0.18, origin.z + fwd.z * 2.4, 0.75, 5.2, 0.52, 0x7dd3fc, 0, 0, 0.8, 4.2);
-    } else if (formIndex === 10) {
-      // 10th Form ULTIMATE: Seisei Ruten — Surging Coiled Ukiyo-e Water Dragon (sleek & crisp!)
-      for (let s = 0; s < 3; s++) {
-        const ang = yaw + s * 1.25;
-        const coilLat = Math.sin(s * 1.45) * 1.35;
-        const cx = origin.x + fwd.x * (1.5 + s * 1.7) + right.x * coilLat;
-        const cy = origin.y + 1.0 + s * 0.38;
-        const cz = origin.z + fwd.z * (1.5 + s * 1.7) + right.z * coilLat;
-        spawnCrescent(cx, cy, cz, ang, s % 2 === 0 ? 0.38 : -0.38, 0.12, 1.3, 3.5, 0.96, s % 2 === 0 ? 11.5 : -11.5, s % 2 === 0 ? 0xffffff : 0xe0f2fe, fwd.x * 8.5, fwd.z * 8.5);
-        spawnDodgeTrailRibbon(cx, cy, cz, ribbonYaw + Math.cos(s) * 0.4, s % 2 === 0 ? 0.32 : -0.32, 1.05, 2.1, 0.9, 1.45, 0.7, 0.55, fwd.x * 7.5, fwd.z * 7.5, s % 2 === 0 ? 0xffffff : 0xe0f2fe);
-        if (s < 2) {
-          spawnDodgePlume(cx, cy - 0.5, cz, ang, 0.2, 0.78, 1.85, 0.65, fwd.x * 4.8 + right.x * coilLat, 1.7, fwd.z * 4.8 + right.z * coilLat);
-        }
       }
       for (let r = 0; r < 3; r++) {
-        spawnRing(origin.x + fwd.x * (r * 2.2), origin.y + 0.25 + r * 0.45, origin.z + fwd.z * (r * 2.2), 0.9, 7.8 - r * 0.6, 0.95, r % 2 === 0 ? 0x0284c7 : 0xbae6fd, 0, 0, 2.4, 4.8);
+        spawnRing(origin.x + fwd.x * 2.2, origin.y + 0.18 + r * 0.34, origin.z + fwd.z * 2.2, 0.7, 6.8 - r * 1.0, 0.62, r === 1 ? 0xe0f2fe : 0x0284c7, 0, 0, 1.8, 3.6);
+      }
+    } else if (formIndex === 9) {
+      // 9ª Forma: Suiryū Shibuki — 4 rapid alternating zigzag Ukiyo-e splash arcs across shifting planes
+      for (let c = 0; c < 4; c++) {
+        const s: 1 | -1 = c % 2 === 0 ? 1 : -1;
+        ukiyoeSlashPool.emitCustomArc(
+          {
+            x: origin.x + fwd.x * (1.1 + c * 1.15) + right.x * s * 0.68,
+            y: origin.y + 0.96 + (c % 2) * 0.28,
+            z: origin.z + fwd.z * (1.1 + c * 1.15) + right.z * s * 0.68,
+            yaw: yaw + s * 0.26,
+            pitch: s * 0.16,
+            roll: s * 0.56,
+            sweepDir: s,
+            startScale: 0.86,
+            endScale: 1.32,
+            duration: 0.46,
+            spinRate: s * 3.1,
+            vx: fwd.x * 4.5 + right.x * s * 1.8,
+            vz: fwd.z * 4.5 + right.z * s * 1.8,
+            variant: c % 2 === 1 ? 'accent' : 'primary',
+            opacity: c % 2 === 1 ? 0.82 : 0.98,
+          },
+          uq
+        );
+      }
+      spawnRing(origin.x + fwd.x * 2.2, origin.y + 0.18, origin.z + fwd.z * 2.2, 0.7, 5.4, 0.52, 0x7dd3fc, 0, 0, 0.6, 4.4);
+    } else if (formIndex === 10) {
+      // 10ª Forma ULTIMATE: Seisei Ruten — Sculptural 3D Ukiyo-e Water Dragon coiling forward!
+      waterDragonSculpt.spawnDragon(origin, fwd, right, {
+        length: 11.4,
+        radiusAmp: 1.65,
+        scale: 1.18,
+        duration: 1.55,
+        mode: 'coil_orbit',
+        quality: uq,
+      });
+      for (let s = 0; s < 3; s++) {
+        const dir: 1 | -1 = s % 2 === 0 ? 1 : -1;
+        ukiyoeSlashPool.emitCustomArc(
+          {
+            x: origin.x + fwd.x * (1.2 + s * 1.5),
+            y: origin.y + 1.05 + s * 0.34,
+            z: origin.z + fwd.z * (1.2 + s * 1.5),
+            yaw: yaw + s * 1.1,
+            pitch: dir * 0.22,
+            roll: dir * 0.38,
+            sweepDir: dir,
+            startScale: 1.2 + s * 0.12,
+            endScale: 1.85 + s * 0.18,
+            duration: 0.78,
+            spinRate: dir * 4.2,
+            vx: fwd.x * 6.4,
+            vz: fwd.z * 6.4,
+            variant: s === 1 ? 'accent' : 'wheel',
+            opacity: s === 1 ? 0.85 : 0.98,
+          },
+          uq
+        );
+        spawnRing(origin.x + fwd.x * (1.0 + s * 2.4), origin.y + 0.24 + s * 0.42, origin.z + fwd.z * (1.0 + s * 2.4), 0.9, 7.6 - s * 0.6, 0.92, s % 2 === 0 ? 0x0284c7 : 0xbae6fd, 0, 0, 2.2, 5.0);
       }
     }
 
-    // Clean, sparse velocity-stretched aquatic spray droplets (drastically reduced clutter)
+    // Sleek velocity-stretched fluid current threads (zero icon water-drop cards)
     const isVortex = formIndex === 6 || formIndex === 10;
-    const dropCount = Math.round((formIndex === 10 ? 22 : 9) * mult);
-    for (let i = 0; i < dropCount; i++) {
+    const streakCount = Math.round((formIndex === 10 ? 22 : 11) * mult);
+    for (let i = 0; i < streakCount; i++) {
       const a = Math.random() * Math.PI * 2;
-      const rad = Math.random() * (formIndex === 10 ? 3.0 : 1.8);
-      const spd = (formIndex === 10 ? 4.4 : 2.6) + Math.random() * 5.2;
+      const rad = Math.random() * (formIndex === 10 ? 3.0 : 1.9);
+      const spd = (formIndex === 10 ? 4.8 : 3.2) + Math.random() * 5.2;
       spawnDrop(
-        origin.x + fwd.x * (Math.random() * 3.0) + Math.cos(a) * rad,
+        origin.x + fwd.x * (Math.random() * 2.8) + Math.cos(a) * rad,
         origin.y + 0.45 + Math.random() * 1.5,
-        origin.z + fwd.z * (Math.random() * 3.0) + Math.sin(a) * rad,
-        Math.cos(a) * spd + fwd.x * 3.0,
-        2.0 + Math.random() * 4.4,
-        Math.sin(a) * spd + fwd.z * 3.0,
-        (formIndex === 10 ? 1.35 : 0.95) + Math.random() * 0.45,
-        0.38 + Math.random() * 0.36,
-        isVortex ? 5.2 : 11.2,
-        isVortex ? (i % 2 === 0 ? 5.2 : 4.0) : 0,
+        origin.z + fwd.z * (Math.random() * 2.8) + Math.sin(a) * rad,
+        Math.cos(a) * spd + fwd.x * 3.4,
+        1.8 + Math.random() * 3.8,
+        Math.sin(a) * spd + fwd.z * 3.4,
+        (formIndex === 10 ? 0.74 : 0.56) + Math.random() * 0.34,
+        0.36 + Math.random() * 0.28,
+        isVortex ? 4.6 : 9.8,
+        isVortex ? (i % 2 === 0 ? 5.6 : 4.2) : 0,
         origin.x + fwd.x * 1.5,
         origin.z + fwd.z * 1.5,
-        2.2
+        3.55
       );
     }
   };
 
-  // Light, clean mid-skill animated water VFX trail called during Water Breathing forms
+  // Continuous mid-skill Ukiyo-e animated water trail synchronized across all 10 Water Breathing forms (zero icon plumes)
   const emitWaterSkillTrail: WaterCombatVfxSystem['emitWaterSkillTrail'] = (
     formIndex,
     origin,
@@ -1840,72 +2088,193 @@ export function createWaterCombatVfxSystem(scene: THREE.Scene): WaterCombatVfxSy
     quality = 'alta'
   ) => {
     const low = quality === 'baixa';
+    const uq: UkiyoeSlashQuality =
+      quality === 'desativado' ? 'desativado' : low ? 'baixa' : 'alta';
+    if (uq === 'desativado') return;
     const yaw = Math.atan2(fwd.x, fwd.z);
-    const ribbonYaw = yaw + Math.PI * 0.5;
     const p = THREE.MathUtils.clamp(progress, 0, 1);
 
     if (formIndex === 2) {
-      const wheelAng = p * Math.PI * 4.2;
-      spawnCrescent(origin.x + fwd.x * 1.15, origin.y + 1.3, origin.z + fwd.z * 1.15, yaw, Math.PI * 0.48, Math.sin(wheelAng) * 0.18, 0.8, 2.05, 0.28, 13.5, 0xe0f2fe, fwd.x * 3.2, fwd.z * 3.2);
+      // Mizu Guruma: continuous vertical spinning wheel ribbon tracking the somersault
+      ukiyoeSlashPool.emitCustomArc(
+        {
+          x: origin.x + fwd.x * 0.65,
+          y: origin.y + 1.25,
+          z: origin.z + fwd.z * 0.65,
+          yaw: yaw + Math.PI * 0.5,
+          pitch: 0,
+          roll: Math.PI * 0.5 + p * Math.PI * 2,
+          sweepDir: 1,
+          startScale: 0.88,
+          endScale: 1.24,
+          duration: 0.28,
+          spinRate: 5.5,
+          vx: fwd.x * 2.5,
+          vz: fwd.z * 2.5,
+          variant: 'accent',
+          opacity: 0.78,
+        },
+        uq
+      );
     } else if (formIndex === 3 || formIndex === 4 || formIndex === 9) {
-      const side = Math.sin(p * Math.PI * (formIndex === 9 ? 8 : 4));
-      const lat = side * 0.95;
-      spawnDodgeTrailRibbon(origin.x + right.x * lat + fwd.x * 0.65, origin.y + 0.85 + Math.abs(side) * 0.28, origin.z + right.z * lat + fwd.z * 0.65, ribbonYaw + side * 0.3, side * 0.32, 0.75, 1.45, 0.65, 1.05, 0.32, 0.28, fwd.x * 3.0, fwd.z * 3.0);
+      const side: 1 | -1 = Math.sin(p * Math.PI * (formIndex === 9 ? 6 : 4)) >= 0 ? 1 : -1;
+      ukiyoeSlashPool.emitCustomArc(
+        {
+          x: origin.x + right.x * side * 0.55 + fwd.x * 0.6,
+          y: origin.y + 0.98 + (side > 0 ? 0.16 : -0.06),
+          z: origin.z + right.z * side * 0.55 + fwd.z * 0.6,
+          yaw: yaw + side * 0.22,
+          pitch: side * 0.12,
+          roll: side * 0.44,
+          sweepDir: side,
+          startScale: 0.82,
+          endScale: 1.22,
+          duration: 0.3,
+          spinRate: side * 2.4,
+          vx: fwd.x * 3.0,
+          vz: fwd.z * 3.0,
+          variant: 'accent',
+          opacity: 0.74,
+        },
+        uq
+      );
     } else if (formIndex === 5) {
-      const rCount = low ? 2 : 3;
+      const rCount = low ? 2 : 4;
       for (let i = 0; i < rCount; i++) {
         const a = Math.random() * Math.PI * 2;
         const rad = Math.random() * 3.8;
-        spawnDrop(origin.x + fwd.x * 1.6 + Math.cos(a) * rad, origin.y + 4.0 + Math.random() * 2.0, origin.z + fwd.z * 1.6 + Math.sin(a) * rad, 0, -6.4 - Math.random() * 2.6, 0, 0.8 + Math.random() * 0.3, 0.55, 4.0, 0, origin.x, origin.z, 4.2);
+        spawnDrop(
+          origin.x + fwd.x * 1.5 + Math.cos(a) * rad,
+          origin.y + 4.1 + Math.random() * 1.8,
+          origin.z + fwd.z * 1.5 + Math.sin(a) * rad,
+          0,
+          -7.0 - Math.random() * 2.4,
+          0,
+          0.42 + Math.random() * 0.2,
+          0.52,
+          3.8,
+          0,
+          origin.x,
+          origin.z,
+          5.8
+        );
       }
     } else if (formIndex === 6) {
-      const vortexA = p * Math.PI * 8;
-      const rad = 1.55 + Math.sin(p * Math.PI) * 0.75;
-      spawnDodgePlume(origin.x + Math.cos(vortexA) * rad, origin.y + 0.15 + p * 0.9, origin.z + Math.sin(vortexA) * rad, vortexA + Math.PI * 0.5, 0.2, 0.6, 1.4, 0.35, -Math.sin(vortexA) * 3.4, 1.8, Math.cos(vortexA) * 3.4);
+      // Nejire Uzu: ascending whirlpool rings & Ukiyo-e vortex slice
+      spawnRing(origin.x, origin.y + 0.32 + p * 1.25, origin.z, 0.75, 4.8, 0.36, 0x38bdf8, 0, 0, 2.2, 6.2);
+      if (!low) {
+        ukiyoeSlashPool.emitCustomArc(
+          {
+            x: origin.x,
+            y: origin.y + 0.82 + p * 0.85,
+            z: origin.z,
+            yaw: yaw + p * Math.PI * 5,
+            pitch: 0.12,
+            roll: 0.18,
+            sweepDir: 1,
+            startScale: 0.92,
+            endScale: 1.42,
+            duration: 0.3,
+            spinRate: 4.4,
+            vy: 0.8,
+            variant: 'accent',
+            opacity: 0.74,
+          },
+          uq
+        );
+      }
     } else if (formIndex === 7) {
-      spawnRing(origin.x + fwd.x * (1.5 + p * 4.8), origin.y + 1.15, origin.z + fwd.z * (1.5 + p * 4.8), 0.25, 2.2, 0.28, 0xe0f2fe, Math.PI * 0.5, yaw, 0, 5.0);
+      spawnRing(origin.x + fwd.x * (1.2 + p * 4.4), origin.y + 1.14, origin.z + fwd.z * (1.2 + p * 4.4), 0.24, 2.25, 0.28, 0xe0f2fe, Math.PI * 0.5, yaw, 0, 5.2);
     } else if (formIndex === 8) {
-      if (p < 0.5) {
-        spawnDodgeTrailRibbon(origin.x + fwd.x * 1.4, origin.y + 2.3 - p * 2.0, origin.z + fwd.z * 1.4, yaw, Math.PI * 0.48, 0.85, 1.5, 0.85, 1.35, 0.3, -4.0, 0, 0, 0xe0f2fe);
+      if (p < 0.56) {
+        ukiyoeSlashPool.emitCustomArc(
+          {
+            x: origin.x + fwd.x * 0.85,
+            y: origin.y + 1.5,
+            z: origin.z + fwd.z * 0.85,
+            yaw,
+            pitch: 0.2,
+            roll: -1.44,
+            sweepDir: 1,
+            startScale: 0.92,
+            endScale: 1.38,
+            duration: 0.28,
+            spinRate: 2.0,
+            vy: -2.4,
+            variant: 'accent',
+            opacity: 0.76,
+          },
+          uq
+        );
       } else {
-        const a = p * Math.PI * 6;
-        spawnDodgePlume(origin.x + fwd.x * 2.0 + Math.cos(a) * 1.2, origin.y + 0.1, origin.z + fwd.z * 2.0 + Math.sin(a) * 1.2, a, 0.2, 0.65, 1.55, 0.35, Math.cos(a) * 2.8, 2.0, Math.sin(a) * 2.8);
+        spawnRing(origin.x + fwd.x * 1.7, origin.y + 0.2, origin.z + fwd.z * 1.7, 0.75, 5.8, 0.38, 0x0284c7, 0, 0, 1.5, 4.0);
       }
     } else if (formIndex === 10) {
-      // 10th Form ULTIMATE (Seisei Ruten): Sleek Winding 3D Water Dragon Coil
-      const powerScale = 0.85 + p * 0.8;
-      const dragonAngle = p * Math.PI * 8.5;
-      const coilR = (1.05 + p * 1.0) * Math.sin(Math.min(1, p * 1.35) * Math.PI);
-      const dx = origin.x + fwd.x * 1.3 + Math.cos(dragonAngle) * coilR;
-      const dy = origin.y + 0.9 + Math.sin(dragonAngle * 1.5) * 0.55 + p * 0.45;
-      const dz = origin.z + fwd.z * 1.3 + Math.sin(dragonAngle) * coilR;
-      spawnDodgeTrailRibbon(dx, dy, dz, ribbonYaw + Math.sin(dragonAngle) * 0.5, Math.cos(dragonAngle) * 0.48, 0.88 * powerScale, 1.7 * powerScale, 0.78 * powerScale, 1.3 * powerScale, 0.4, 0.4, fwd.x * 5.2, fwd.z * 5.2, 0xffffff);
-      if (!low && Math.random() < 0.55) {
-        spawnCrescent(origin.x + fwd.x * 1.35, origin.y + 1.05 + p * 0.4, origin.z + fwd.z * 1.35, yaw + dragonAngle, Math.sin(dragonAngle) * 0.4, 0.08, 0.95 * powerScale, 2.4 * powerScale, 0.34, 12.5, 0xe0f2fe, fwd.x * 5.0, fwd.z * 5.0);
-      }
+      // Seisei Ruten: surging coiled Ukiyo-e wave wake trailing the 3D Water Dragon
+      const powerScale = 0.88 + p * 0.55;
+      const dragonAngle = p * Math.PI * 7.5;
+      ukiyoeSlashPool.emitCustomArc(
+        {
+          x: origin.x + fwd.x * 1.1,
+          y: origin.y + 1.0 + p * 0.38,
+          z: origin.z + fwd.z * 1.1,
+          yaw: yaw + dragonAngle,
+          pitch: Math.sin(dragonAngle) * 0.32,
+          roll: Math.cos(dragonAngle) * 0.38,
+          sweepDir: 1,
+          startScale: 0.92 * powerScale,
+          endScale: 1.48 * powerScale,
+          duration: 0.36,
+          spinRate: 4.5,
+          vx: fwd.x * 4.5,
+          vz: fwd.z * 4.5,
+          variant: 'accent',
+          opacity: 0.82,
+        },
+        uq
+      );
     } else {
-      spawnDodgeTrailRibbon(origin.x + fwd.x * 1.4, origin.y + 1.05, origin.z + fwd.z * 1.4, ribbonYaw, 0.06, 0.78, 1.5, 0.65, 1.05, 0.28, 0.16, fwd.x * 4.5, fwd.z * 4.5);
+      ukiyoeSlashPool.emitCustomArc(
+        {
+          x: origin.x + fwd.x * 0.9,
+          y: origin.y + 1.08,
+          z: origin.z + fwd.z * 0.9,
+          yaw,
+          pitch: 0.04,
+          roll: 0.08,
+          sweepDir: -1,
+          startScale: 0.86,
+          endScale: 1.28,
+          duration: 0.28,
+          spinRate: -2.0,
+          vx: fwd.x * 3.8,
+          vz: fwd.z * 3.8,
+          variant: 'accent',
+          opacity: 0.72,
+        },
+        uq
+      );
     }
 
-    // Minimal crisp spray droplets along motion
-    const dCount = low ? 1 : formIndex === 10 ? 3 : 2;
+    // Sleek velocity-stretched fluid current threads along motion
+    const dCount = low ? 1 : formIndex === 10 ? 4 : 2;
     for (let i = 0; i < dCount; i++) {
       const a = Math.random() * Math.PI * 2;
-      const spd = 1.8 + Math.random() * 3.4;
+      const spd = 2.4 + Math.random() * 3.6;
       spawnDrop(
-        origin.x + fwd.x * (0.6 + Math.random() * 1.4) + (Math.random() - 0.5) * 1.0,
+        origin.x + fwd.x * (0.5 + Math.random() * 1.2) + (Math.random() - 0.5) * 0.9,
         origin.y + 0.45 + Math.random() * 1.1,
-        origin.z + fwd.z * (0.6 + Math.random() * 1.4) + (Math.random() - 0.5) * 1.0,
-        Math.cos(a) * spd + fwd.x * 2.2,
-        1.2 + Math.random() * 2.8,
-        Math.sin(a) * spd + fwd.z * 2.2,
-        0.85 + Math.random() * 0.4,
-        0.28 + Math.random() * 0.22,
-        formIndex === 6 || formIndex === 10 ? 5.0 : 11.0,
-        formIndex === 6 || formIndex === 10 ? 4.8 : 0,
+        origin.z + fwd.z * (0.5 + Math.random() * 1.2) + (Math.random() - 0.5) * 0.9,
+        Math.cos(a) * spd + fwd.x * 2.6,
+        1.2 + Math.random() * 2.4,
+        Math.sin(a) * spd + fwd.z * 2.6,
+        0.5 + Math.random() * 0.26,
+        0.26 + Math.random() * 0.18,
+        formIndex === 6 || formIndex === 10 ? 4.8 : 9.8,
+        formIndex === 6 || formIndex === 10 ? 5.2 : 0,
         origin.x,
         origin.z,
-        2.1
+        3.4
       );
     }
   };
@@ -2200,11 +2569,13 @@ export function createWaterCombatVfxSystem(scene: THREE.Scene): WaterCombatVfxSy
       if (outlinedWaterMesh.instanceColor) outlinedWaterMesh.instanceColor.needsUpdate = true;
     }
     ukiyoeSlashPool.update(safeDt);
+    waterDragonSculpt.update(safeDt);
   };
 
   const dispose = () => {
     scene.remove(root);
     ukiyoeSlashPool.dispose();
+    waterDragonSculpt.dispose();
     crescentTex.dispose();
     crescentGeo.dispose();
     crescents.forEach((s) => s.mat.dispose());

@@ -13566,160 +13566,212 @@ export function animateSlayerRig(
   const isThunderSkillActive = Boolean(thunderSkillProfile && thunderSkillProgress > 0 && thunderSkillProgress < 1);
   if (isThunderSkillActive) {
     const tp = THREE.MathUtils.clamp(thunderSkillProgress, 0, 1);
-    const kSkill = 26;
-    if (thunderSkillProfile === 'flash_dash' || thunderSkillProfile === 'godspeed_burst') {
-      // Iconic Zenitsu Iaijutsu crouch: left hand on Saya/Tsuba while coiling, then explosive horizontal lightning draw-cut
-      const isGodspeed = thunderSkillProfile === 'godspeed_burst';
-      const coilEnd = isGodspeed ? 0.2 : 0.27;
-      const crouch = tp < coilEnd ? Math.min(1, tp / (coilEnd * 0.7)) : Math.max(0, 1 - (tp - coilEnd) / 0.22);
-      const cutSweep = tp < coilEnd ? 0 : Math.min(1, (tp - coilEnd) / (isGodspeed ? 0.22 : 0.3));
+    const kSkill = 28;
+    const zanshinBlend = tp > 0.8 ? (tp - 0.8) / 0.2 : 0;
+    rig.pelvisPivot.rotation.x = damp(rig.pelvisPivot.rotation.x, 0, 18, dt);
+
+    if (thunderSkillProfile === 'flash_dash') {
+      // 1st Form — Hekireki Issen (Thunderclap and Flash): Classic Zenitsu Iaijutsu crouch -> explosive single draw-cut -> crisp Zanshin hold
+      const coilEnd = 0.24;
+      const crouch = tp < coilEnd ? Math.min(1, tp / (coilEnd * 0.72)) : Math.max(0, 1 - (tp - coilEnd) / 0.24);
+      const cutSweep = tp < coilEnd ? 0 : Math.min(1, (tp - coilEnd) / 0.28);
       const easeSweep = 1 - Math.pow(1 - cutSweep, 3);
-      rig.pelvisPivot.position.y = damp(rig.pelvisPivot.position.y, 0.86 - crouch * (isGodspeed ? 0.34 : 0.29), kSkill, dt);
-      rig.spinePivot.rotation.x = damp(rig.spinePivot.rotation.x, 0.48 * crouch + 0.14, kSkill, dt);
-      rig.spinePivot.rotation.z = damp(rig.spinePivot.rotation.z, THREE.MathUtils.lerp(-0.18, 0.22, easeSweep), kSkill, dt);
-      rig.pelvisPivot.rotation.y = damp(rig.pelvisPivot.rotation.y, THREE.MathUtils.lerp(-0.85, 1.15, easeSweep), kSkill, dt);
+      rig.pelvisPivot.position.y = damp(rig.pelvisPivot.position.y, THREE.MathUtils.lerp(0.84 - crouch * 0.3, 0.76, zanshinBlend), kSkill, dt);
+      rig.spinePivot.rotation.x = damp(rig.spinePivot.rotation.x, THREE.MathUtils.lerp(0.48 * crouch + 0.14, 0.16, zanshinBlend), kSkill, dt);
+      rig.spinePivot.rotation.z = damp(rig.spinePivot.rotation.z, THREE.MathUtils.lerp(-0.18, 0.22, easeSweep) * (1 - zanshinBlend * 0.5), kSkill, dt);
+      rig.pelvisPivot.rotation.y = damp(rig.pelvisPivot.rotation.y, THREE.MathUtils.lerp(-0.88, 1.15, easeSweep) * (1 - zanshinBlend * 0.35), kSkill, dt);
       rig.neckPivot.rotation.x = damp(rig.neckPivot.rotation.x, -0.22 * crouch, kSkill, dt);
-      // Left hand snaps forward gripping Saya then flares back for aerodynamic follow-through
-      rig.leftShoulderPivot.rotation.x = damp(rig.leftShoulderPivot.rotation.x, THREE.MathUtils.lerp(-0.72, 0.82, easeSweep), kSkill, dt);
-      rig.leftShoulderPivot.rotation.z = damp(rig.leftShoulderPivot.rotation.z, THREE.MathUtils.lerp(0.28, -0.62, easeSweep), kSkill, dt);
-      rig.leftElbowPivot.rotation.x = damp(rig.leftElbowPivot.rotation.x, THREE.MathUtils.lerp(-1.25, -0.35, easeSweep), kSkill, dt);
-      // Right hand draws low across left hip -> blinding horizontal crescent sweep
-      rig.rightShoulderPivot.rotation.x = damp(rig.rightShoulderPivot.rotation.x, THREE.MathUtils.lerp(-0.18, -1.68, easeSweep), kSkill, dt);
-      rig.rightShoulderPivot.rotation.y = damp(rig.rightShoulderPivot.rotation.y, THREE.MathUtils.lerp(-0.75, 0.65, easeSweep), kSkill, dt);
-      rig.rightShoulderPivot.rotation.z = damp(rig.rightShoulderPivot.rotation.z, THREE.MathUtils.lerp(-0.92, 1.44, easeSweep), kSkill, dt);
-      rig.rightElbowPivot.rotation.x = damp(rig.rightElbowPivot.rotation.x, THREE.MathUtils.lerp(-1.18, -0.18, easeSweep), kSkill, dt);
+      rig.leftShoulderPivot.rotation.x = damp(rig.leftShoulderPivot.rotation.x, THREE.MathUtils.lerp(-0.74, 0.78, easeSweep), kSkill, dt);
+      rig.leftShoulderPivot.rotation.z = damp(rig.leftShoulderPivot.rotation.z, THREE.MathUtils.lerp(0.28, -0.58, easeSweep), kSkill, dt);
+      rig.leftElbowPivot.rotation.x = damp(rig.leftElbowPivot.rotation.x, THREE.MathUtils.lerp(-1.26, -0.34, easeSweep), kSkill, dt);
+      rig.rightShoulderPivot.rotation.x = damp(rig.rightShoulderPivot.rotation.x, THREE.MathUtils.lerp(-0.18, -1.66, easeSweep), kSkill, dt);
+      rig.rightShoulderPivot.rotation.y = damp(rig.rightShoulderPivot.rotation.y, THREE.MathUtils.lerp(-0.78, 0.65, easeSweep), kSkill, dt);
+      rig.rightShoulderPivot.rotation.z = damp(rig.rightShoulderPivot.rotation.z, THREE.MathUtils.lerp(-0.92, 1.42, easeSweep), kSkill, dt);
+      rig.rightElbowPivot.rotation.x = damp(rig.rightElbowPivot.rotation.x, THREE.MathUtils.lerp(-1.2, -0.16, easeSweep), kSkill, dt);
       rig.rightWristPivot.rotation.z = damp(rig.rightWristPivot.rotation.z, THREE.MathUtils.lerp(-0.2, -1.28, easeSweep), kSkill, dt);
-      // Deep coiled sprint legs
-      rig.leftHipPivot.rotation.x = damp(rig.leftHipPivot.rotation.x, -0.92 * crouch - 0.15, kSkill, dt);
-      rig.rightHipPivot.rotation.x = damp(rig.rightHipPivot.rotation.x, 0.68 * crouch + 0.1, kSkill, dt);
-      rig.leftKneePivot.rotation.x = damp(rig.leftKneePivot.rotation.x, 1.25 * crouch + 0.22, kSkill, dt);
-      rig.rightKneePivot.rotation.x = damp(rig.rightKneePivot.rotation.x, 1.02 * crouch + 0.18, kSkill, dt);
+      rig.leftHipPivot.rotation.x = damp(rig.leftHipPivot.rotation.x, -0.92 * crouch - 0.18, kSkill, dt);
+      rig.rightHipPivot.rotation.x = damp(rig.rightHipPivot.rotation.x, 0.68 * crouch + 0.14, kSkill, dt);
+      rig.leftKneePivot.rotation.x = damp(rig.leftKneePivot.rotation.x, 1.24 * crouch + 0.24, kSkill, dt);
+      rig.rightKneePivot.rotation.x = damp(rig.rightKneePivot.rotation.x, 1.02 * crouch + 0.2, kSkill, dt);
+    } else if (thunderSkillProfile === 'godspeed_burst') {
+      // 9th Form — Hekireki Issen: Shinsoku (Godspeed): Ultra-low leg-overload crouch with tremor -> blinding double-follow-through lunge -> skidding brake Zanshin
+      const coilEnd = 0.2;
+      const inCoil = tp < coilEnd;
+      const coilRatio = inCoil ? Math.min(1, tp / (coilEnd * 0.7)) : Math.max(0, 1 - (tp - coilEnd) / 0.2);
+      const tremor = inCoil ? Math.sin(tp * 145) * 0.045 : 0;
+      const flashP = inCoil ? 0 : Math.min(1, (tp - coilEnd) / 0.22);
+      const backCut = tp < 0.48 ? 0 : Math.min(1, (tp - 0.48) / 0.24);
+      const easeFlash = 1 - Math.pow(1 - flashP, 4);
+      const easeBack = 1 - Math.pow(1 - backCut, 3);
+      rig.pelvisPivot.position.y = damp(rig.pelvisPivot.position.y, THREE.MathUtils.lerp(0.84 - coilRatio * 0.36, 0.7, zanshinBlend), kSkill, dt);
+      rig.spinePivot.rotation.x = damp(rig.spinePivot.rotation.x, THREE.MathUtils.lerp(0.58 * coilRatio + 0.24, 0.28, zanshinBlend) + tremor, kSkill, dt);
+      rig.spinePivot.rotation.z = damp(rig.spinePivot.rotation.z, THREE.MathUtils.lerp(-0.26, 0.34, easeFlash) - easeBack * 0.56, kSkill, dt);
+      rig.pelvisPivot.rotation.y = damp(rig.pelvisPivot.rotation.y, THREE.MathUtils.lerp(-1.05, 1.32, easeFlash) - easeBack * 1.95, kSkill, dt);
+      rig.neckPivot.rotation.x = damp(rig.neckPivot.rotation.x, -0.3 * coilRatio, kSkill, dt);
+      rig.leftShoulderPivot.rotation.x = damp(rig.leftShoulderPivot.rotation.x, THREE.MathUtils.lerp(-0.88, 0.96, easeFlash), kSkill, dt);
+      rig.leftShoulderPivot.rotation.z = damp(rig.leftShoulderPivot.rotation.z, THREE.MathUtils.lerp(0.32, -0.78, easeFlash), kSkill, dt);
+      rig.leftElbowPivot.rotation.x = damp(rig.leftElbowPivot.rotation.x, THREE.MathUtils.lerp(-1.35, -0.22, easeFlash), kSkill, dt);
+      rig.rightShoulderPivot.rotation.x = damp(rig.rightShoulderPivot.rotation.x, THREE.MathUtils.lerp(-0.15, -1.72, easeFlash), kSkill, dt);
+      rig.rightShoulderPivot.rotation.y = damp(rig.rightShoulderPivot.rotation.y, THREE.MathUtils.lerp(-0.85, 0.78, easeFlash) - easeBack * 1.15, kSkill, dt);
+      rig.rightShoulderPivot.rotation.z = damp(rig.rightShoulderPivot.rotation.z, THREE.MathUtils.lerp(-1.05, 1.52, easeFlash) - easeBack * 2.15, kSkill, dt);
+      rig.rightElbowPivot.rotation.x = damp(rig.rightElbowPivot.rotation.x, THREE.MathUtils.lerp(-1.28, -0.1, easeFlash), kSkill, dt);
+      rig.rightWristPivot.rotation.z = damp(rig.rightWristPivot.rotation.z, THREE.MathUtils.lerp(-0.2, -1.36, easeFlash) + easeBack * 1.9, kSkill, dt);
+      rig.leftHipPivot.rotation.x = damp(rig.leftHipPivot.rotation.x, -1.04 * coilRatio - 0.32 + tremor, kSkill, dt);
+      rig.rightHipPivot.rotation.x = damp(rig.rightHipPivot.rotation.x, 0.78 * coilRatio + 0.24, kSkill, dt);
+      rig.leftKneePivot.rotation.x = damp(rig.leftKneePivot.rotation.x, 1.38 * coilRatio + 0.36, kSkill, dt);
+      rig.rightKneePivot.rotation.x = damp(rig.rightKneePivot.rotation.x, 1.16 * coilRatio + 0.32, kSkill, dt);
     } else if (thunderSkillProfile === 'five_ball_flurry') {
-      // 2nd Form: Inadama — 5 crisp graceful alternating fan cuts with fluid torso & wrist whips
-      const beat = tp * 5.0;
-      const osc = Math.sin(beat * Math.PI);
-      const oscCos = Math.cos(beat * Math.PI);
-      rig.pelvisPivot.position.y = damp(rig.pelvisPivot.position.y, 0.75 + Math.abs(oscCos) * 0.05, kSkill, dt);
+      // 2nd Form — Inadama (Rice Spirit): Brief coiled draw -> 5 crisp alternating lightning fan strokes -> composed guard
+      const activeP = tp < 0.14 ? 0 : Math.min(1, (tp - 0.14) / 0.68);
+      const beat = activeP * 5.0;
+      const osc = tp < 0.14 ? -0.75 : Math.sin(beat * Math.PI);
+      const oscCos = tp < 0.14 ? 0.5 : Math.cos(beat * Math.PI);
+      const amp = 1 - zanshinBlend * 0.65;
+      rig.pelvisPivot.position.y = damp(rig.pelvisPivot.position.y, 0.74 + Math.abs(oscCos) * 0.05, kSkill, dt);
       rig.spinePivot.rotation.x = damp(rig.spinePivot.rotation.x, 0.22, kSkill, dt);
-      rig.spinePivot.rotation.z = damp(rig.spinePivot.rotation.z, osc * 0.24, kSkill, dt);
-      rig.pelvisPivot.rotation.y = damp(rig.pelvisPivot.rotation.y, osc * 1.05, kSkill, dt);
-      rig.leftShoulderPivot.rotation.x = damp(rig.leftShoulderPivot.rotation.x, 0.35 - osc * 0.45, kSkill, dt);
+      rig.spinePivot.rotation.z = damp(rig.spinePivot.rotation.z, osc * 0.26 * amp, kSkill, dt);
+      rig.pelvisPivot.rotation.y = damp(rig.pelvisPivot.rotation.y, osc * 1.08 * amp, kSkill, dt);
+      rig.leftShoulderPivot.rotation.x = damp(rig.leftShoulderPivot.rotation.x, 0.35 - osc * 0.48 * amp, kSkill, dt);
       rig.leftShoulderPivot.rotation.z = damp(rig.leftShoulderPivot.rotation.z, -0.58, kSkill, dt);
       rig.leftElbowPivot.rotation.x = damp(rig.leftElbowPivot.rotation.x, -0.95, kSkill, dt);
-      rig.rightShoulderPivot.rotation.x = damp(rig.rightShoulderPivot.rotation.x, -1.32 + oscCos * 0.72, kSkill, dt);
-      rig.rightShoulderPivot.rotation.y = damp(rig.rightShoulderPivot.rotation.y, osc * 0.62, kSkill, dt);
-      rig.rightShoulderPivot.rotation.z = damp(rig.rightShoulderPivot.rotation.z, osc * 1.42, kSkill, dt);
-      rig.rightElbowPivot.rotation.x = damp(rig.rightElbowPivot.rotation.x, -0.35 - Math.abs(oscCos) * 0.35, kSkill, dt);
-      rig.rightWristPivot.rotation.z = damp(rig.rightWristPivot.rotation.z, osc * -1.25, kSkill, dt);
-      rig.leftHipPivot.rotation.x = damp(rig.leftHipPivot.rotation.x, -0.45, kSkill, dt);
-      rig.rightHipPivot.rotation.x = damp(rig.rightHipPivot.rotation.x, 0.32, kSkill, dt);
-      rig.leftKneePivot.rotation.x = damp(rig.leftKneePivot.rotation.x, 0.65, kSkill, dt);
-      rig.rightKneePivot.rotation.x = damp(rig.rightKneePivot.rotation.x, 0.48, kSkill, dt);
-    } else if (thunderSkillProfile === 'sixfold_zigzag') {
-      // 8th Form (Rokuren) — 6 sharp crouched ricochet turns, banking hips/shoulders cleanly at each corner
-      const legPhase = tp * 6.0;
-      const bounce = Math.sin(legPhase * Math.PI);
-      const bank = bounce >= 0 ? 1 : -1;
-      rig.pelvisPivot.position.y = damp(rig.pelvisPivot.position.y, 0.64 + Math.abs(bounce) * 0.08, kSkill, dt);
-      rig.spinePivot.rotation.x = damp(rig.spinePivot.rotation.x, 0.38, kSkill, dt);
-      rig.spinePivot.rotation.z = damp(rig.spinePivot.rotation.z, bank * 0.32, kSkill, dt);
-      rig.pelvisPivot.rotation.y = damp(rig.pelvisPivot.rotation.y, bounce * 1.12, kSkill, dt);
-      rig.leftShoulderPivot.rotation.x = damp(rig.leftShoulderPivot.rotation.x, 0.45, kSkill, dt);
-      rig.leftShoulderPivot.rotation.z = damp(rig.leftShoulderPivot.rotation.z, -0.52 - bank * 0.25, kSkill, dt);
-      rig.rightShoulderPivot.rotation.x = damp(rig.rightShoulderPivot.rotation.x, -1.52, kSkill, dt);
-      rig.rightShoulderPivot.rotation.z = damp(rig.rightShoulderPivot.rotation.z, bounce * 1.45, kSkill, dt);
-      rig.rightElbowPivot.rotation.x = damp(rig.rightElbowPivot.rotation.x, -0.25, kSkill, dt);
-      rig.rightWristPivot.rotation.z = damp(rig.rightWristPivot.rotation.z, bounce * -1.18, kSkill, dt);
+      rig.rightShoulderPivot.rotation.x = damp(rig.rightShoulderPivot.rotation.x, -1.34 + oscCos * 0.72 * amp, kSkill, dt);
+      rig.rightShoulderPivot.rotation.y = damp(rig.rightShoulderPivot.rotation.y, osc * 0.65 * amp, kSkill, dt);
+      rig.rightShoulderPivot.rotation.z = damp(rig.rightShoulderPivot.rotation.z, osc * 1.44 * amp, kSkill, dt);
+      rig.rightElbowPivot.rotation.x = damp(rig.rightElbowPivot.rotation.x, -0.32 - Math.abs(oscCos) * 0.32, kSkill, dt);
+      rig.rightWristPivot.rotation.z = damp(rig.rightWristPivot.rotation.z, osc * -1.28 * amp, kSkill, dt);
+      rig.leftHipPivot.rotation.x = damp(rig.leftHipPivot.rotation.x, -0.48, kSkill, dt);
+      rig.rightHipPivot.rotation.x = damp(rig.rightHipPivot.rotation.x, 0.34, kSkill, dt);
+      rig.leftKneePivot.rotation.x = damp(rig.leftKneePivot.rotation.x, 0.68, kSkill, dt);
+      rig.rightKneePivot.rotation.x = damp(rig.rightKneePivot.rotation.x, 0.5, kSkill, dt);
+    } else if (thunderSkillProfile === 'thunder_swarm_spin') {
+      // 3rd Form — Shūbun Seirai (Thunder Swarm): Low crouched coil -> 2.5-turn low razor-flat 360° horizontal lightning vortex -> Zanshin stop
+      const spinP = tp < 0.14 ? 0 : Math.min(1, (tp - 0.14) / 0.68);
+      const easeSpin = spinP * (2 - spinP);
+      rig.pelvisPivot.rotation.y = tp < 0.14 ? damp(rig.pelvisPivot.rotation.y, -0.95, kSkill, dt) : easeSpin * Math.PI * 5.0;
+      rig.pelvisPivot.position.y = damp(rig.pelvisPivot.position.y, THREE.MathUtils.lerp(0.68, 0.78, zanshinBlend), kSkill, dt);
+      rig.spinePivot.rotation.x = damp(rig.spinePivot.rotation.x, THREE.MathUtils.lerp(0.32, 0.14, zanshinBlend), kSkill, dt);
+      rig.spinePivot.rotation.z = damp(rig.spinePivot.rotation.z, 0.22 * (1 - zanshinBlend), kSkill, dt);
+      rig.leftShoulderPivot.rotation.x = damp(rig.leftShoulderPivot.rotation.x, 0.32, kSkill, dt);
+      rig.leftShoulderPivot.rotation.z = damp(rig.leftShoulderPivot.rotation.z, -0.82, kSkill, dt);
+      rig.rightShoulderPivot.rotation.x = damp(rig.rightShoulderPivot.rotation.x, -1.56, kSkill, dt);
+      rig.rightShoulderPivot.rotation.z = damp(rig.rightShoulderPivot.rotation.z, 1.46, kSkill, dt);
+      rig.rightElbowPivot.rotation.x = damp(rig.rightElbowPivot.rotation.x, -0.16, kSkill, dt);
+      rig.rightWristPivot.rotation.z = damp(rig.rightWristPivot.rotation.z, -1.38, kSkill, dt);
       rig.leftHipPivot.rotation.x = damp(rig.leftHipPivot.rotation.x, -0.68, kSkill, dt);
-      rig.rightHipPivot.rotation.x = damp(rig.rightHipPivot.rotation.x, 0.48, kSkill, dt);
-      rig.leftKneePivot.rotation.x = damp(rig.leftKneePivot.rotation.x, 0.95, kSkill, dt);
-      rig.rightKneePivot.rotation.x = damp(rig.rightKneePivot.rotation.x, 0.85, kSkill, dt);
-    } else if (thunderSkillProfile === 'thunder_swarm_spin' || thunderSkillProfile === 'rumble_flash_dome') {
-      // 3rd Form (Shūbun Seirai) & 6th Form (Dengō Raigō): Graceful high-speed vortex slash / figure-8 omni cage
-      const isDome = thunderSkillProfile === 'rumble_flash_dome';
-      const spinTurns = isDome ? 2.5 : 2.0;
-      rig.pelvisPivot.rotation.y = tp * Math.PI * 2 * spinTurns;
-      rig.pelvisPivot.position.y = damp(rig.pelvisPivot.position.y, isDome ? 0.82 : 0.74, kSkill, dt);
-      rig.spinePivot.rotation.x = damp(rig.spinePivot.rotation.x, isDome ? 0.14 : 0.22, kSkill, dt);
-      rig.spinePivot.rotation.z = damp(rig.spinePivot.rotation.z, isDome ? Math.sin(tp * Math.PI * 6) * 0.24 : 0.18, kSkill, dt);
-      rig.leftShoulderPivot.rotation.x = damp(rig.leftShoulderPivot.rotation.x, isDome ? -1.1 : 0.22, kSkill, dt);
-      rig.leftShoulderPivot.rotation.z = damp(rig.leftShoulderPivot.rotation.z, -0.78, kSkill, dt);
-      rig.rightShoulderPivot.rotation.x = damp(
-        rig.rightShoulderPivot.rotation.x,
-        isDome ? -1.45 + Math.sin(tp * Math.PI * 8) * 0.65 : -1.52,
-        kSkill,
-        dt
-      );
-      rig.rightShoulderPivot.rotation.z = damp(
-        rig.rightShoulderPivot.rotation.z,
-        isDome ? Math.cos(tp * Math.PI * 6) * 1.25 : 1.4,
-        kSkill,
-        dt
-      );
-      rig.rightElbowPivot.rotation.x = damp(rig.rightElbowPivot.rotation.x, -0.22, kSkill, dt);
-      rig.rightWristPivot.rotation.z = damp(rig.rightWristPivot.rotation.z, -1.35, kSkill, dt);
-      rig.leftKneePivot.rotation.x = damp(rig.leftKneePivot.rotation.x, 0.58, kSkill, dt);
-      rig.rightKneePivot.rotation.x = damp(rig.rightKneePivot.rotation.x, 0.58, kSkill, dt);
+      rig.rightHipPivot.rotation.x = damp(rig.rightHipPivot.rotation.x, 0.42, kSkill, dt);
+      rig.leftKneePivot.rotation.x = damp(rig.leftKneePivot.rotation.x, 0.92, kSkill, dt);
+      rig.rightKneePivot.rotation.x = damp(rig.rightKneePivot.rotation.x, 0.78, kSkill, dt);
     } else if (thunderSkillProfile === 'distant_thunder_arc') {
-      // 4th Form (Enrai): Coiled archer stance -> extended lightning spear-thrust projecting a distant thunder arc
-      const thrust = tp < 0.24 ? 0 : Math.min(1, (tp - 0.24) / 0.26);
-      const coil = tp < 0.24 ? tp / 0.24 : Math.max(0, 1 - (tp - 0.24) / 0.35);
-      rig.pelvisPivot.position.y = damp(rig.pelvisPivot.position.y, 0.71, kSkill, dt);
-      rig.spinePivot.rotation.x = damp(rig.spinePivot.rotation.x, 0.18 + thrust * 0.28, kSkill, dt);
-      rig.pelvisPivot.rotation.y = damp(rig.pelvisPivot.rotation.y, THREE.MathUtils.lerp(-0.65, 0.85, thrust), kSkill, dt);
-      rig.leftShoulderPivot.rotation.x = damp(rig.leftShoulderPivot.rotation.x, THREE.MathUtils.lerp(-1.25, 0.65, thrust), kSkill, dt);
-      rig.leftShoulderPivot.rotation.z = damp(rig.leftShoulderPivot.rotation.z, -0.35, kSkill, dt);
-      rig.rightShoulderPivot.rotation.x = damp(rig.rightShoulderPivot.rotation.x, THREE.MathUtils.lerp(-0.3, -1.62, thrust), kSkill, dt);
-      rig.rightShoulderPivot.rotation.z = damp(rig.rightShoulderPivot.rotation.z, THREE.MathUtils.lerp(0.25, 0.12, thrust), kSkill, dt);
-      rig.rightElbowPivot.rotation.x = damp(rig.rightElbowPivot.rotation.x, THREE.MathUtils.lerp(-1.45, -0.05, thrust), kSkill, dt);
-      rig.rightWristPivot.rotation.x = damp(rig.rightWristPivot.rotation.x, THREE.MathUtils.lerp(0.1, 0.82, thrust), kSkill, dt);
-      rig.leftHipPivot.rotation.x = damp(rig.leftHipPivot.rotation.x, -0.62 * (0.4 + 0.6 * coil), kSkill, dt);
-      rig.rightHipPivot.rotation.x = damp(rig.rightHipPivot.rotation.x, 0.45, kSkill, dt);
-      rig.leftKneePivot.rotation.x = damp(rig.leftKneePivot.rotation.x, 0.85, kSkill, dt);
-    } else if (thunderSkillProfile === 'flaming_thunder_god') {
-      // 7th Form (Honoikazuchi no Kami): Ultra-low coiled dragon stance -> blinding supersonic horizontal dragon cleave
-      const coil = tp < 0.2 ? tp / 0.2 : Math.max(0, 1 - (tp - 0.2) / 0.25);
-      const cleave = tp < 0.18 ? 0 : Math.min(1, (tp - 0.18) / 0.28);
-      rig.pelvisPivot.position.y = damp(rig.pelvisPivot.position.y, 0.68 - coil * 0.16, kSkill, dt);
-      rig.spinePivot.rotation.x = damp(rig.spinePivot.rotation.x, 0.46 * (1 - cleave * 0.35), kSkill, dt);
-      rig.spinePivot.rotation.z = damp(rig.spinePivot.rotation.z, THREE.MathUtils.lerp(-0.22, 0.28, cleave), kSkill, dt);
-      rig.pelvisPivot.rotation.y = damp(rig.pelvisPivot.rotation.y, THREE.MathUtils.lerp(-1.1, 1.35, cleave), kSkill, dt);
-      rig.leftShoulderPivot.rotation.x = damp(rig.leftShoulderPivot.rotation.x, THREE.MathUtils.lerp(-0.65, 0.9, cleave), kSkill, dt);
-      rig.leftShoulderPivot.rotation.z = damp(rig.leftShoulderPivot.rotation.z, -0.62, kSkill, dt);
-      rig.rightShoulderPivot.rotation.x = damp(rig.rightShoulderPivot.rotation.x, THREE.MathUtils.lerp(-0.22, -1.66, cleave), kSkill, dt);
-      rig.rightShoulderPivot.rotation.z = damp(rig.rightShoulderPivot.rotation.z, THREE.MathUtils.lerp(-1.05, 1.48, cleave), kSkill, dt);
-      rig.rightElbowPivot.rotation.x = damp(rig.rightElbowPivot.rotation.x, THREE.MathUtils.lerp(-1.1, -0.1, cleave), kSkill, dt);
-      rig.rightWristPivot.rotation.z = damp(rig.rightWristPivot.rotation.z, -1.32, kSkill, dt);
-      rig.leftHipPivot.rotation.x = damp(rig.leftHipPivot.rotation.x, -0.95, kSkill, dt);
-      rig.rightHipPivot.rotation.x = damp(rig.rightHipPivot.rotation.x, 0.72, kSkill, dt);
-      rig.leftKneePivot.rotation.x = damp(rig.leftKneePivot.rotation.x, 1.25, kSkill, dt);
-      rig.rightKneePivot.rotation.x = damp(rig.rightKneePivot.rotation.x, 1.05, kSkill, dt);
+      // 4th Form — Enrai (Distant Thunder): Deep coiled archer stance -> explosive lightning spear-thrust -> poised Zanshin
+      const thrust = tp < 0.22 ? 0 : Math.min(1, (tp - 0.22) / 0.24);
+      const easeThrust = 1 - Math.pow(1 - thrust, 3);
+      const coil = tp < 0.22 ? tp / 0.22 : Math.max(0, 1 - (tp - 0.22) / 0.32);
+      rig.pelvisPivot.position.y = damp(rig.pelvisPivot.position.y, THREE.MathUtils.lerp(0.68, 0.76, zanshinBlend), kSkill, dt);
+      rig.spinePivot.rotation.x = damp(rig.spinePivot.rotation.x, THREE.MathUtils.lerp(0.16 + easeThrust * 0.3, 0.16, zanshinBlend), kSkill, dt);
+      rig.pelvisPivot.rotation.y = damp(rig.pelvisPivot.rotation.y, THREE.MathUtils.lerp(-0.72, 0.88, easeThrust) * (1 - zanshinBlend * 0.4), kSkill, dt);
+      rig.leftShoulderPivot.rotation.x = damp(rig.leftShoulderPivot.rotation.x, THREE.MathUtils.lerp(-1.28, 0.68, easeThrust), kSkill, dt);
+      rig.leftShoulderPivot.rotation.z = damp(rig.leftShoulderPivot.rotation.z, -0.38, kSkill, dt);
+      rig.rightShoulderPivot.rotation.x = damp(rig.rightShoulderPivot.rotation.x, THREE.MathUtils.lerp(-0.28, -1.64, easeThrust), kSkill, dt);
+      rig.rightShoulderPivot.rotation.z = damp(rig.rightShoulderPivot.rotation.z, THREE.MathUtils.lerp(0.28, 0.08, easeThrust), kSkill, dt);
+      rig.rightElbowPivot.rotation.x = damp(rig.rightElbowPivot.rotation.x, THREE.MathUtils.lerp(-1.48, -0.04, easeThrust), kSkill, dt);
+      rig.rightWristPivot.rotation.x = damp(rig.rightWristPivot.rotation.x, THREE.MathUtils.lerp(0.1, 0.86, easeThrust), kSkill, dt);
+      rig.leftHipPivot.rotation.x = damp(rig.leftHipPivot.rotation.x, -0.66 * (0.45 + 0.55 * coil), kSkill, dt);
+      rig.rightHipPivot.rotation.x = damp(rig.rightHipPivot.rotation.x, 0.48, kSkill, dt);
+      rig.leftKneePivot.rotation.x = damp(rig.leftKneePivot.rotation.x, 0.88, kSkill, dt);
+      rig.rightKneePivot.rotation.x = damp(rig.rightKneePivot.rotation.x, 0.62, kSkill, dt);
     } else if (thunderSkillProfile === 'heat_lightning_rise') {
-      // 5th Form (Nekko Rai): Deep crouch spiral -> soaring helical uppercut crescent slash
-      const rise = Math.min(1, tp / 0.56);
-      rig.pelvisPivot.position.y = damp(rig.pelvisPivot.position.y, THREE.MathUtils.lerp(0.6, 0.98, rise), kSkill, dt);
-      rig.pelvisPivot.rotation.y = tp * Math.PI * 1.85;
-      rig.spinePivot.rotation.x = damp(rig.spinePivot.rotation.x, THREE.MathUtils.lerp(0.42, -0.3, rise), kSkill, dt);
-      rig.leftShoulderPivot.rotation.x = damp(rig.leftShoulderPivot.rotation.x, THREE.MathUtils.lerp(0.35, -1.2, rise), kSkill, dt);
-      rig.leftShoulderPivot.rotation.z = damp(rig.leftShoulderPivot.rotation.z, -0.58, kSkill, dt);
-      rig.rightShoulderPivot.rotation.x = damp(rig.rightShoulderPivot.rotation.x, THREE.MathUtils.lerp(0.55, -2.7, rise), kSkill, dt);
+      // 5th Form — Netsu Kairai (Heat Lightning): Deep crouch spring -> soaring helical uppercut cleave -> suspended apex Zanshin
+      const windup = tp < 0.18 ? tp / 0.18 : 1;
+      const rise = tp < 0.18 ? 0 : Math.min(1, (tp - 0.18) / 0.52);
+      const easeRise = 1 - Math.pow(1 - rise, 2.5);
+      rig.pelvisPivot.position.y = damp(rig.pelvisPivot.position.y, tp < 0.18 ? 0.82 - windup * 0.24 : THREE.MathUtils.lerp(0.58, 0.98, easeRise), kSkill, dt);
+      rig.pelvisPivot.rotation.y = tp < 0.18 ? damp(rig.pelvisPivot.rotation.y, -0.7 * windup, kSkill, dt) : easeRise * Math.PI * 1.95;
+      rig.spinePivot.rotation.x = damp(rig.spinePivot.rotation.x, THREE.MathUtils.lerp(0.46, -0.32, easeRise) * (1 - zanshinBlend * 0.45), kSkill, dt);
+      rig.leftShoulderPivot.rotation.x = damp(rig.leftShoulderPivot.rotation.x, THREE.MathUtils.lerp(0.38, -1.25, easeRise), kSkill, dt);
+      rig.leftShoulderPivot.rotation.z = damp(rig.leftShoulderPivot.rotation.z, -0.6, kSkill, dt);
+      rig.rightShoulderPivot.rotation.x = damp(rig.rightShoulderPivot.rotation.x, THREE.MathUtils.lerp(0.58, -2.78, easeRise), kSkill, dt);
       rig.rightShoulderPivot.rotation.z = damp(rig.rightShoulderPivot.rotation.z, 0.42, kSkill, dt);
-      rig.rightElbowPivot.rotation.x = damp(rig.rightElbowPivot.rotation.x, -0.2, kSkill, dt);
-      rig.rightWristPivot.rotation.x = damp(rig.rightWristPivot.rotation.x, THREE.MathUtils.lerp(0.2, -0.55, rise), kSkill, dt);
+      rig.rightElbowPivot.rotation.x = damp(rig.rightElbowPivot.rotation.x, -0.18, kSkill, dt);
+      rig.rightWristPivot.rotation.x = damp(rig.rightWristPivot.rotation.x, THREE.MathUtils.lerp(0.24, -0.58, easeRise), kSkill, dt);
+      rig.leftHipPivot.rotation.x = damp(rig.leftHipPivot.rotation.x, tp < 0.18 ? -0.82 : -0.24, kSkill, dt);
+      rig.leftKneePivot.rotation.x = damp(rig.leftKneePivot.rotation.x, tp < 0.18 ? 1.15 : 0.38, kSkill, dt);
+    } else if (thunderSkillProfile === 'rumble_flash_dome') {
+      // 6th Form — Dengō Raigō (Rumble and Flash): Tall centered stance -> 3-axis omnidirectional high/mid/low lightning dome slashes -> poised guard
+      const activeP = tp < 0.16 ? 0 : Math.min(1, (tp - 0.16) / 0.66);
+      const omni = activeP * Math.PI * 6;
+      const amp = 1 - zanshinBlend * 0.65;
+      rig.pelvisPivot.rotation.y = tp < 0.16 ? damp(rig.pelvisPivot.rotation.y, -0.6, kSkill, dt) : activeP * Math.PI * 4.2;
+      rig.pelvisPivot.position.y = damp(rig.pelvisPivot.position.y, 0.84 + Math.sin(omni) * 0.06 * amp, kSkill, dt);
+      rig.spinePivot.rotation.x = damp(rig.spinePivot.rotation.x, 0.1 + Math.cos(omni) * 0.22 * amp, kSkill, dt);
+      rig.spinePivot.rotation.z = damp(rig.spinePivot.rotation.z, Math.sin(omni) * 0.28 * amp, kSkill, dt);
+      rig.leftShoulderPivot.rotation.x = damp(rig.leftShoulderPivot.rotation.x, -1.25 - Math.cos(omni) * 0.45 * amp, kSkill, dt);
+      rig.leftShoulderPivot.rotation.z = damp(rig.leftShoulderPivot.rotation.z, -0.78, kSkill, dt);
+      rig.rightShoulderPivot.rotation.x = damp(rig.rightShoulderPivot.rotation.x, -1.52 + Math.sin(omni * 1.5) * 0.95 * amp, kSkill, dt);
+      rig.rightShoulderPivot.rotation.z = damp(rig.rightShoulderPivot.rotation.z, Math.cos(omni * 1.2) * 1.38 * amp, kSkill, dt);
+      rig.rightElbowPivot.rotation.x = damp(rig.rightElbowPivot.rotation.x, -0.22, kSkill, dt);
+      rig.rightWristPivot.rotation.z = damp(rig.rightWristPivot.rotation.z, -1.3 * Math.sign(Math.cos(omni) || 1), kSkill, dt);
+      rig.leftHipPivot.rotation.x = damp(rig.leftHipPivot.rotation.x, -0.35, kSkill, dt);
+      rig.rightHipPivot.rotation.x = damp(rig.rightHipPivot.rotation.x, 0.25, kSkill, dt);
+      rig.leftKneePivot.rotation.x = damp(rig.leftKneePivot.rotation.x, 0.52, kSkill, dt);
+      rig.rightKneePivot.rotation.x = damp(rig.rightKneePivot.rotation.x, 0.52, kSkill, dt);
+    } else if (thunderSkillProfile === 'flaming_thunder_god') {
+      // 7th Form — Honoikazuchi no Kami (Flaming Thunder God): Ultra-low coiled dragon stance -> blinding supersonic horizontal dragon cleave -> heroic Zanshin
+      const coil = tp < 0.2 ? tp / 0.2 : Math.max(0, 1 - (tp - 0.2) / 0.24);
+      const cleave = tp < 0.2 ? 0 : Math.min(1, (tp - 0.2) / 0.28);
+      const easeCleave = 1 - Math.pow(1 - cleave, 3);
+      rig.pelvisPivot.position.y = damp(rig.pelvisPivot.position.y, THREE.MathUtils.lerp(0.66 - coil * 0.16, 0.76, zanshinBlend), kSkill, dt);
+      rig.spinePivot.rotation.x = damp(rig.spinePivot.rotation.x, THREE.MathUtils.lerp(0.48 * (1 - easeCleave * 0.3), 0.16, zanshinBlend), kSkill, dt);
+      rig.spinePivot.rotation.z = damp(rig.spinePivot.rotation.z, THREE.MathUtils.lerp(-0.24, 0.3, easeCleave) * (1 - zanshinBlend * 0.5), kSkill, dt);
+      rig.pelvisPivot.rotation.y = damp(rig.pelvisPivot.rotation.y, THREE.MathUtils.lerp(-1.12, 1.38, easeCleave) * (1 - zanshinBlend * 0.35), kSkill, dt);
+      rig.leftShoulderPivot.rotation.x = damp(rig.leftShoulderPivot.rotation.x, THREE.MathUtils.lerp(-0.72, 0.92, easeCleave), kSkill, dt);
+      rig.leftShoulderPivot.rotation.z = damp(rig.leftShoulderPivot.rotation.z, -0.64, kSkill, dt);
+      rig.rightShoulderPivot.rotation.x = damp(rig.rightShoulderPivot.rotation.x, THREE.MathUtils.lerp(-0.22, -1.68, easeCleave), kSkill, dt);
+      rig.rightShoulderPivot.rotation.z = damp(rig.rightShoulderPivot.rotation.z, THREE.MathUtils.lerp(-1.08, 1.5, easeCleave), kSkill, dt);
+      rig.rightElbowPivot.rotation.x = damp(rig.rightElbowPivot.rotation.x, THREE.MathUtils.lerp(-1.15, -0.1, easeCleave), kSkill, dt);
+      rig.rightWristPivot.rotation.z = damp(rig.rightWristPivot.rotation.z, -1.34, kSkill, dt);
+      rig.leftHipPivot.rotation.x = damp(rig.leftHipPivot.rotation.x, -0.96, kSkill, dt);
+      rig.rightHipPivot.rotation.x = damp(rig.rightHipPivot.rotation.x, 0.72, kSkill, dt);
+      rig.leftKneePivot.rotation.x = damp(rig.leftKneePivot.rotation.x, 1.26, kSkill, dt);
+      rig.rightKneePivot.rotation.x = damp(rig.rightKneePivot.rotation.x, 1.05, kSkill, dt);
+    } else if (thunderSkillProfile === 'sixfold_zigzag') {
+      // 8th Form — Hekireki Issen: Rokuren (Sixfold): Initial low crouch -> 6 razor-sharp ricochet corner cuts -> skidding brake Zanshin
+      const activeP = tp < 0.14 ? 0 : Math.min(1, (tp - 0.14) / 0.68);
+      const legPhase = activeP * 6.0;
+      const bounce = tp < 0.14 ? -1 : Math.sin(legPhase * Math.PI);
+      const bank = bounce >= 0 ? 1 : -1;
+      const amp = 1 - zanshinBlend * 0.65;
+      rig.pelvisPivot.position.y = damp(rig.pelvisPivot.position.y, THREE.MathUtils.lerp(0.62 + Math.abs(bounce) * 0.08, 0.74, zanshinBlend), kSkill, dt);
+      rig.spinePivot.rotation.x = damp(rig.spinePivot.rotation.x, THREE.MathUtils.lerp(0.4, 0.18, zanshinBlend), kSkill, dt);
+      rig.spinePivot.rotation.z = damp(rig.spinePivot.rotation.z, bank * 0.34 * amp, kSkill, dt);
+      rig.pelvisPivot.rotation.y = damp(rig.pelvisPivot.rotation.y, bounce * 1.16 * amp, kSkill, dt);
+      rig.leftShoulderPivot.rotation.x = damp(rig.leftShoulderPivot.rotation.x, 0.46, kSkill, dt);
+      rig.leftShoulderPivot.rotation.z = damp(rig.leftShoulderPivot.rotation.z, -0.52 - bank * 0.26 * amp, kSkill, dt);
+      rig.rightShoulderPivot.rotation.x = damp(rig.rightShoulderPivot.rotation.x, -1.54, kSkill, dt);
+      rig.rightShoulderPivot.rotation.z = damp(rig.rightShoulderPivot.rotation.z, bounce * 1.46 * amp, kSkill, dt);
+      rig.rightElbowPivot.rotation.x = damp(rig.rightElbowPivot.rotation.x, -0.22, kSkill, dt);
+      rig.rightWristPivot.rotation.z = damp(rig.rightWristPivot.rotation.z, bounce * -1.2 * amp, kSkill, dt);
+      rig.leftHipPivot.rotation.x = damp(rig.leftHipPivot.rotation.x, -0.72, kSkill, dt);
+      rig.rightHipPivot.rotation.x = damp(rig.rightHipPivot.rotation.x, 0.5, kSkill, dt);
+      rig.leftKneePivot.rotation.x = damp(rig.leftKneePivot.rotation.x, 0.98, kSkill, dt);
+      rig.rightKneePivot.rotation.x = damp(rig.rightKneePivot.rotation.x, 0.86, kSkill, dt);
     } else {
-      // 10th Form (Tenrai Sabaki): Dynamic leap raising two-handed overhead grip -> crushing meteor cleave
-      const slam = tp < 0.44 ? 0 : Math.min(1, (tp - 0.44) / 0.26);
-      rig.pelvisPivot.position.y = damp(rig.pelvisPivot.position.y, tp < 0.44 ? 0.96 : 0.64, kSkill, dt);
-      rig.spinePivot.rotation.x = damp(rig.spinePivot.rotation.x, THREE.MathUtils.lerp(-0.28, 0.52, slam), kSkill, dt);
-      rig.rightShoulderPivot.rotation.x = damp(rig.rightShoulderPivot.rotation.x, THREE.MathUtils.lerp(-2.82, -0.32, slam), kSkill, dt);
+      // 10th Form ULTIMATE — Raikō Tenrai (Heavenly Judgment): Coiled launch -> soaring two-handed overhead leap -> colossal meteor cleave -> grounded Zanshin
+      const windup = tp < 0.16 ? tp / 0.16 : 1;
+      const slam = tp < 0.44 ? 0 : Math.min(1, (tp - 0.44) / 0.28);
+      const easeSlam = 1 - Math.pow(1 - slam, 2.5);
+      rig.pelvisPivot.position.y = damp(rig.pelvisPivot.position.y, tp < 0.16 ? 0.82 - windup * 0.2 : tp < 0.44 ? 0.98 : THREE.MathUtils.lerp(0.62, 0.74, zanshinBlend), kSkill, dt);
+      rig.spinePivot.rotation.x = damp(rig.spinePivot.rotation.x, THREE.MathUtils.lerp(-0.3, 0.56, easeSlam) * (1 - zanshinBlend * 0.45), kSkill, dt);
+      rig.rightShoulderPivot.rotation.x = damp(rig.rightShoulderPivot.rotation.x, THREE.MathUtils.lerp(-2.86, -0.28, easeSlam), kSkill, dt);
       rig.rightShoulderPivot.rotation.y = damp(rig.rightShoulderPivot.rotation.y, 0.28, kSkill, dt);
       rig.rightShoulderPivot.rotation.z = damp(rig.rightShoulderPivot.rotation.z, -0.22, kSkill, dt);
-      rig.leftShoulderPivot.rotation.x = damp(rig.leftShoulderPivot.rotation.x, THREE.MathUtils.lerp(-2.72, -0.35, slam), kSkill, dt);
+      rig.leftShoulderPivot.rotation.x = damp(rig.leftShoulderPivot.rotation.x, THREE.MathUtils.lerp(-2.76, -0.32, easeSlam), kSkill, dt);
       rig.leftShoulderPivot.rotation.y = damp(rig.leftShoulderPivot.rotation.y, -0.28, kSkill, dt);
       rig.leftShoulderPivot.rotation.z = damp(rig.leftShoulderPivot.rotation.z, 0.22, kSkill, dt);
-      rig.rightElbowPivot.rotation.x = damp(rig.rightElbowPivot.rotation.x, -0.35, kSkill, dt);
-      rig.leftElbowPivot.rotation.x = damp(rig.leftElbowPivot.rotation.x, -0.45, kSkill, dt);
-      rig.rightWristPivot.rotation.x = damp(rig.rightWristPivot.rotation.x, THREE.MathUtils.lerp(-0.45, 0.72, slam), kSkill, dt);
+      rig.rightElbowPivot.rotation.x = damp(rig.rightElbowPivot.rotation.x, -0.32, kSkill, dt);
+      rig.leftElbowPivot.rotation.x = damp(rig.leftElbowPivot.rotation.x, -0.4, kSkill, dt);
+      rig.rightWristPivot.rotation.x = damp(rig.rightWristPivot.rotation.x, THREE.MathUtils.lerp(-0.48, 0.78, easeSlam), kSkill, dt);
+      rig.leftHipPivot.rotation.x = damp(rig.leftHipPivot.rotation.x, tp < 0.44 ? -0.42 : -0.92, kSkill, dt);
+      rig.leftKneePivot.rotation.x = damp(rig.leftKneePivot.rotation.x, tp < 0.44 ? 0.85 : 1.22, kSkill, dt);
     }
   }
 
@@ -13727,94 +13779,191 @@ export function animateSlayerRig(
   const isFlameSkillActive = Boolean(flameSkillProfile && flameSkillProgress > 0 && flameSkillProgress < 1);
   if (isFlameSkillActive && !isThunderSkillActive) {
     const fp = THREE.MathUtils.clamp(flameSkillProgress, 0, 1);
-    const kFlame = 24;
-    if (flameSkillProfile === 'unknowing_fire_dash' || flameSkillProfile === 'crimson_flame_wave') {
-      // 1st Form (Shiranui) & 7th Form (Kōen Reppa): low forward dash + sweeping blazing horizontal arc
-      const cut = fp < 0.2 ? 0 : Math.min(1, (fp - 0.2) / 0.34);
+    const kFlame = 26;
+    const zanshinBlend = fp > 0.8 ? (fp - 0.8) / 0.2 : 0;
+    rig.pelvisPivot.rotation.x = damp(rig.pelvisPivot.rotation.x, 0, 18, dt);
+
+    if (flameSkillProfile === 'unknowing_fire_dash') {
+      // 1st Form — Shiranui (Unknowing Fire): Deep sprinter lunge wind-up -> explosive horizontal decapitation dash -> low forward Zanshin
+      const coil = fp < 0.2 ? fp / 0.2 : Math.max(0, 1 - (fp - 0.2) / 0.22);
+      const cut = fp < 0.2 ? 0 : Math.min(1, (fp - 0.2) / 0.3);
       const easeCut = 1 - Math.pow(1 - cut, 3);
-      rig.pelvisPivot.position.y = damp(rig.pelvisPivot.position.y, 0.72, kFlame, dt);
-      rig.spinePivot.rotation.x = damp(rig.spinePivot.rotation.x, 0.32, kFlame, dt);
-      rig.pelvisPivot.rotation.y = damp(rig.pelvisPivot.rotation.y, THREE.MathUtils.lerp(-0.95, 1.25, easeCut), kFlame, dt);
-      rig.leftShoulderPivot.rotation.x = damp(rig.leftShoulderPivot.rotation.x, THREE.MathUtils.lerp(-0.6, 0.68, easeCut), kFlame, dt);
-      rig.leftShoulderPivot.rotation.z = damp(rig.leftShoulderPivot.rotation.z, -0.52, kFlame, dt);
-      rig.rightShoulderPivot.rotation.x = damp(rig.rightShoulderPivot.rotation.x, THREE.MathUtils.lerp(-0.25, -1.64, easeCut), kFlame, dt);
-      rig.rightShoulderPivot.rotation.y = damp(rig.rightShoulderPivot.rotation.y, THREE.MathUtils.lerp(-0.8, 0.7, easeCut), kFlame, dt);
-      rig.rightShoulderPivot.rotation.z = damp(rig.rightShoulderPivot.rotation.z, THREE.MathUtils.lerp(-0.95, 1.48, easeCut), kFlame, dt);
-      rig.rightElbowPivot.rotation.x = damp(rig.rightElbowPivot.rotation.x, -0.18, kFlame, dt);
-      rig.rightWristPivot.rotation.z = damp(rig.rightWristPivot.rotation.z, THREE.MathUtils.lerp(-0.2, -1.32, easeCut), kFlame, dt);
-      rig.leftHipPivot.rotation.x = damp(rig.leftHipPivot.rotation.x, -0.78, kFlame, dt);
-      rig.rightHipPivot.rotation.x = damp(rig.rightHipPivot.rotation.x, 0.54, kFlame, dt);
-      rig.leftKneePivot.rotation.x = damp(rig.leftKneePivot.rotation.x, 0.96, kFlame, dt);
+      rig.pelvisPivot.position.y = damp(rig.pelvisPivot.position.y, THREE.MathUtils.lerp(0.68 - coil * 0.1, 0.76, zanshinBlend), kFlame, dt);
+      rig.spinePivot.rotation.x = damp(rig.spinePivot.rotation.x, THREE.MathUtils.lerp(0.38, 0.16, zanshinBlend), kFlame, dt);
+      rig.pelvisPivot.rotation.y = damp(rig.pelvisPivot.rotation.y, THREE.MathUtils.lerp(-0.98, 1.28, easeCut) * (1 - zanshinBlend * 0.35), kFlame, dt);
+      rig.leftShoulderPivot.rotation.x = damp(rig.leftShoulderPivot.rotation.x, THREE.MathUtils.lerp(-0.68, 0.72, easeCut), kFlame, dt);
+      rig.leftShoulderPivot.rotation.z = damp(rig.leftShoulderPivot.rotation.z, -0.56, kFlame, dt);
+      rig.rightShoulderPivot.rotation.x = damp(rig.rightShoulderPivot.rotation.x, THREE.MathUtils.lerp(-0.22, -1.66, easeCut), kFlame, dt);
+      rig.rightShoulderPivot.rotation.y = damp(rig.rightShoulderPivot.rotation.y, THREE.MathUtils.lerp(-0.84, 0.74, easeCut), kFlame, dt);
+      rig.rightShoulderPivot.rotation.z = damp(rig.rightShoulderPivot.rotation.z, THREE.MathUtils.lerp(-0.96, 1.5, easeCut), kFlame, dt);
+      rig.rightElbowPivot.rotation.x = damp(rig.rightElbowPivot.rotation.x, -0.16, kFlame, dt);
+      rig.rightWristPivot.rotation.z = damp(rig.rightWristPivot.rotation.z, THREE.MathUtils.lerp(-0.22, -1.34, easeCut), kFlame, dt);
+      rig.leftHipPivot.rotation.x = damp(rig.leftHipPivot.rotation.x, -0.84, kFlame, dt);
+      rig.rightHipPivot.rotation.x = damp(rig.rightHipPivot.rotation.x, 0.58, kFlame, dt);
+      rig.leftKneePivot.rotation.x = damp(rig.leftKneePivot.rotation.x, 1.04, kFlame, dt);
+      rig.rightKneePivot.rotation.x = damp(rig.rightKneePivot.rotation.x, 0.78, kFlame, dt);
     } else if (flameSkillProfile === 'rising_scorching_sun') {
-      // 2nd Form (Nobori En Ten): deep crouch -> powerful rising upward solar slash
-      const rise = Math.min(1, fp / 0.55);
-      rig.pelvisPivot.position.y = damp(rig.pelvisPivot.position.y, THREE.MathUtils.lerp(0.6, 0.96, rise), kFlame, dt);
-      rig.spinePivot.rotation.x = damp(rig.spinePivot.rotation.x, THREE.MathUtils.lerp(0.45, -0.28, rise), kFlame, dt);
-      rig.pelvisPivot.rotation.y = damp(rig.pelvisPivot.rotation.y, THREE.MathUtils.lerp(0.65, -0.45, rise), kFlame, dt);
-      rig.rightShoulderPivot.rotation.x = damp(rig.rightShoulderPivot.rotation.x, THREE.MathUtils.lerp(0.58, -2.85, rise), kFlame, dt);
-      rig.rightShoulderPivot.rotation.z = damp(rig.rightShoulderPivot.rotation.z, 0.32, kFlame, dt);
-      rig.rightElbowPivot.rotation.x = damp(rig.rightElbowPivot.rotation.x, -0.15, kFlame, dt);
-      rig.leftShoulderPivot.rotation.x = damp(rig.leftShoulderPivot.rotation.x, THREE.MathUtils.lerp(0.32, -1.65, rise), kFlame, dt);
+      // 2nd Form — Nobori En Ten (Rising Scorching Sun): Deep low crouch -> soaring vertical solar uppercut -> apex Zanshin
+      const windup = fp < 0.18 ? fp / 0.18 : 1;
+      const rise = fp < 0.18 ? 0 : Math.min(1, (fp - 0.18) / 0.48);
+      const easeRise = 1 - Math.pow(1 - rise, 2.6);
+      rig.pelvisPivot.position.y = damp(rig.pelvisPivot.position.y, fp < 0.18 ? 0.82 - windup * 0.24 : THREE.MathUtils.lerp(0.58, 0.98, easeRise), kFlame, dt);
+      rig.spinePivot.rotation.x = damp(rig.spinePivot.rotation.x, THREE.MathUtils.lerp(0.46, -0.32, easeRise) * (1 - zanshinBlend * 0.45), kFlame, dt);
+      rig.pelvisPivot.rotation.y = damp(rig.pelvisPivot.rotation.y, THREE.MathUtils.lerp(0.7, -0.48, easeRise) * (1 - zanshinBlend * 0.4), kFlame, dt);
+      rig.rightShoulderPivot.rotation.x = damp(rig.rightShoulderPivot.rotation.x, THREE.MathUtils.lerp(0.62, -2.88, easeRise), kFlame, dt);
+      rig.rightShoulderPivot.rotation.z = damp(rig.rightShoulderPivot.rotation.z, 0.34, kFlame, dt);
+      rig.rightElbowPivot.rotation.x = damp(rig.rightElbowPivot.rotation.x, -0.14, kFlame, dt);
+      rig.leftShoulderPivot.rotation.x = damp(rig.leftShoulderPivot.rotation.x, THREE.MathUtils.lerp(0.36, -1.72, easeRise), kFlame, dt);
+      rig.leftHipPivot.rotation.x = damp(rig.leftHipPivot.rotation.x, fp < 0.18 ? -0.84 : -0.26, kFlame, dt);
+      rig.leftKneePivot.rotation.x = damp(rig.leftKneePivot.rotation.x, fp < 0.18 ? 1.16 : 0.4, kFlame, dt);
     } else if (flameSkillProfile === 'blazing_universe') {
-      // 3rd Form (Kien Banshō): raised overhead two-handed stance -> crushing vertical fire slam
-      const slam = fp < 0.3 ? 0 : Math.min(1, (fp - 0.3) / 0.34);
-      rig.pelvisPivot.position.y = damp(rig.pelvisPivot.position.y, fp < 0.3 ? 0.9 : 0.68, kFlame, dt);
-      rig.spinePivot.rotation.x = damp(rig.spinePivot.rotation.x, THREE.MathUtils.lerp(-0.26, 0.52, slam), kFlame, dt);
-      rig.rightShoulderPivot.rotation.x = damp(rig.rightShoulderPivot.rotation.x, THREE.MathUtils.lerp(-2.85, -0.28, slam), kFlame, dt);
-      rig.leftShoulderPivot.rotation.x = damp(rig.leftShoulderPivot.rotation.x, THREE.MathUtils.lerp(-2.72, -0.35, slam), kFlame, dt);
-      rig.rightElbowPivot.rotation.x = damp(rig.rightElbowPivot.rotation.x, -0.22, kFlame, dt);
-      rig.rightWristPivot.rotation.x = damp(rig.rightWristPivot.rotation.x, THREE.MathUtils.lerp(-0.3, 0.85, slam), kFlame, dt);
-    } else if (flameSkillProfile === 'blooming_flame_undulation' || flameSkillProfile === 'hellfire_tempest') {
-      // 4th Form & 8th Form: 360° rotational flame cyclone
-      const turns = flameSkillProfile === 'hellfire_tempest' ? 3.0 : 2.0;
-      rig.pelvisPivot.rotation.y = fp * Math.PI * 2 * turns;
-      rig.pelvisPivot.position.y = damp(rig.pelvisPivot.position.y, flameSkillProfile === 'hellfire_tempest' ? 0.86 : 0.74, kFlame, dt);
-      rig.spinePivot.rotation.x = damp(rig.spinePivot.rotation.x, 0.2, kFlame, dt);
-      rig.rightShoulderPivot.rotation.x = damp(rig.rightShoulderPivot.rotation.x, -1.5, kFlame, dt);
-      rig.rightShoulderPivot.rotation.z = damp(rig.rightShoulderPivot.rotation.z, 1.38, kFlame, dt);
+      // 3rd Form — Kien Banshō (Blazing Universe): High two-handed overhead poise -> crushing vertical blaze cleave -> low anchored Zanshin
+      const slam = fp < 0.28 ? 0 : Math.min(1, (fp - 0.28) / 0.32);
+      const easeSlam = 1 - Math.pow(1 - slam, 2.5);
+      rig.pelvisPivot.position.y = damp(rig.pelvisPivot.position.y, fp < 0.28 ? 0.92 : THREE.MathUtils.lerp(0.66, 0.74, zanshinBlend), kFlame, dt);
+      rig.spinePivot.rotation.x = damp(rig.spinePivot.rotation.x, THREE.MathUtils.lerp(-0.28, 0.56, easeSlam) * (1 - zanshinBlend * 0.4), kFlame, dt);
+      rig.rightShoulderPivot.rotation.x = damp(rig.rightShoulderPivot.rotation.x, THREE.MathUtils.lerp(-2.88, -0.26, easeSlam), kFlame, dt);
+      rig.rightShoulderPivot.rotation.y = damp(rig.rightShoulderPivot.rotation.y, 0.24, kFlame, dt);
+      rig.leftShoulderPivot.rotation.x = damp(rig.leftShoulderPivot.rotation.x, THREE.MathUtils.lerp(-2.76, -0.34, easeSlam), kFlame, dt);
+      rig.leftShoulderPivot.rotation.y = damp(rig.leftShoulderPivot.rotation.y, -0.24, kFlame, dt);
       rig.rightElbowPivot.rotation.x = damp(rig.rightElbowPivot.rotation.x, -0.2, kFlame, dt);
-      rig.leftShoulderPivot.rotation.z = damp(rig.leftShoulderPivot.rotation.z, -0.78, kFlame, dt);
-    } else if (flameSkillProfile === 'flame_tiger' || flameSkillProfile === 'dancing_ember_flurry') {
-      // 5th Form (Enko) & 6th Form (Shōen no Mai): roaring multi-beat crisscross tiger slashes
-      const beats = flameSkillProfile === 'dancing_ember_flurry' ? 5.0 : 3.0;
-      const osc = Math.sin(fp * beats * Math.PI);
-      const oscCos = Math.cos(fp * beats * Math.PI);
-      rig.pelvisPivot.position.y = damp(rig.pelvisPivot.position.y, 0.72 + Math.abs(oscCos) * 0.06, kFlame, dt);
-      rig.spinePivot.rotation.x = damp(rig.spinePivot.rotation.x, 0.28, kFlame, dt);
-      rig.spinePivot.rotation.z = damp(rig.spinePivot.rotation.z, osc * 0.26, kFlame, dt);
-      rig.pelvisPivot.rotation.y = damp(rig.pelvisPivot.rotation.y, osc * 1.15, kFlame, dt);
-      rig.rightShoulderPivot.rotation.x = damp(rig.rightShoulderPivot.rotation.x, -1.38 + oscCos * 0.65, kFlame, dt);
-      rig.rightShoulderPivot.rotation.z = damp(rig.rightShoulderPivot.rotation.z, osc * 1.45, kFlame, dt);
-      rig.rightElbowPivot.rotation.x = damp(rig.rightElbowPivot.rotation.x, -0.24, kFlame, dt);
-      rig.leftShoulderPivot.rotation.x = damp(rig.leftShoulderPivot.rotation.x, -0.8 + osc * 0.5, kFlame, dt);
+      rig.leftElbowPivot.rotation.x = damp(rig.leftElbowPivot.rotation.x, -0.28, kFlame, dt);
+      rig.rightWristPivot.rotation.x = damp(rig.rightWristPivot.rotation.x, THREE.MathUtils.lerp(-0.34, 0.88, easeSlam), kFlame, dt);
+      rig.leftHipPivot.rotation.x = damp(rig.leftHipPivot.rotation.x, fp < 0.28 ? -0.32 : -0.84, kFlame, dt);
+      rig.leftKneePivot.rotation.x = damp(rig.leftKneePivot.rotation.x, fp < 0.28 ? 0.45 : 1.12, kFlame, dt);
+    } else if (flameSkillProfile === 'blooming_flame_undulation') {
+      // 4th Form — Sei En no Uneri (Blooming Flame Undulation): Rooted defensive stance -> continuous 2.5-turn circular flame-shield sweep -> defensive Zanshin
+      const spinP = fp < 0.14 ? 0 : Math.min(1, (fp - 0.14) / 0.68);
+      rig.pelvisPivot.rotation.y = fp < 0.14 ? damp(rig.pelvisPivot.rotation.y, -0.8, kFlame, dt) : spinP * Math.PI * 5.0;
+      rig.pelvisPivot.position.y = damp(rig.pelvisPivot.position.y, 0.74, kFlame, dt);
+      rig.spinePivot.rotation.x = damp(rig.spinePivot.rotation.x, 0.18, kFlame, dt);
+      rig.spinePivot.rotation.z = damp(rig.spinePivot.rotation.z, 0.16 * (1 - zanshinBlend), kFlame, dt);
+      rig.rightShoulderPivot.rotation.x = damp(rig.rightShoulderPivot.rotation.x, -1.48, kFlame, dt);
+      rig.rightShoulderPivot.rotation.z = damp(rig.rightShoulderPivot.rotation.z, 1.4, kFlame, dt);
+      rig.rightElbowPivot.rotation.x = damp(rig.rightElbowPivot.rotation.x, -0.22, kFlame, dt);
+      rig.leftShoulderPivot.rotation.x = damp(rig.leftShoulderPivot.rotation.x, -1.08, kFlame, dt);
       rig.leftShoulderPivot.rotation.z = damp(rig.leftShoulderPivot.rotation.z, -0.68, kFlame, dt);
+      rig.leftHipPivot.rotation.x = damp(rig.leftHipPivot.rotation.x, -0.52, kFlame, dt);
+      rig.rightHipPivot.rotation.x = damp(rig.rightHipPivot.rotation.x, 0.36, kFlame, dt);
+      rig.leftKneePivot.rotation.x = damp(rig.leftKneePivot.rotation.x, 0.74, kFlame, dt);
+      rig.rightKneePivot.rotation.x = damp(rig.rightKneePivot.rotation.x, 0.68, kFlame, dt);
+    } else if (flameSkillProfile === 'flame_tiger') {
+      // 5th Form — Enko (Flame Tiger): Predatory beast crouch -> ferocious lunging triple claw-rip slashes -> wide roaring Zanshin
+      const activeP = fp < 0.18 ? 0 : Math.min(1, (fp - 0.18) / 0.64);
+      const osc = fp < 0.18 ? -0.9 : Math.sin(activeP * 3.0 * Math.PI);
+      const oscCos = fp < 0.18 ? 0.6 : Math.cos(activeP * 3.0 * Math.PI);
+      const amp = 1 - zanshinBlend * 0.55;
+      rig.pelvisPivot.position.y = damp(rig.pelvisPivot.position.y, fp < 0.18 ? 0.6 : 0.7 + Math.abs(oscCos) * 0.08, kFlame, dt);
+      rig.spinePivot.rotation.x = damp(rig.spinePivot.rotation.x, fp < 0.18 ? 0.46 : 0.34, kFlame, dt);
+      rig.spinePivot.rotation.z = damp(rig.spinePivot.rotation.z, osc * 0.3 * amp, kFlame, dt);
+      rig.pelvisPivot.rotation.y = damp(rig.pelvisPivot.rotation.y, osc * 1.24 * amp, kFlame, dt);
+      rig.rightShoulderPivot.rotation.x = damp(rig.rightShoulderPivot.rotation.x, -1.42 + oscCos * 0.75 * amp, kFlame, dt);
+      rig.rightShoulderPivot.rotation.z = damp(rig.rightShoulderPivot.rotation.z, osc * 1.5 * amp, kFlame, dt);
+      rig.rightElbowPivot.rotation.x = damp(rig.rightElbowPivot.rotation.x, -0.2, kFlame, dt);
+      rig.leftShoulderPivot.rotation.x = damp(rig.leftShoulderPivot.rotation.x, -1.05 + osc * 0.55 * amp, kFlame, dt);
+      rig.leftShoulderPivot.rotation.z = damp(rig.leftShoulderPivot.rotation.z, -0.78, kFlame, dt);
+      rig.leftHipPivot.rotation.x = damp(rig.leftHipPivot.rotation.x, -0.82, kFlame, dt);
+      rig.rightHipPivot.rotation.x = damp(rig.rightHipPivot.rotation.x, 0.58, kFlame, dt);
+      rig.leftKneePivot.rotation.x = damp(rig.leftKneePivot.rotation.x, 1.06, kFlame, dt);
+      rig.rightKneePivot.rotation.x = damp(rig.rightKneePivot.rotation.x, 0.88, kFlame, dt);
+    } else if (flameSkillProfile === 'dancing_ember_flurry') {
+      // 6th Form — Shōen no Mai (Dancing Ember Flurry): Agile high-tempo footwork -> 5 rapid figure-8 X-slash wrist whips -> nimble Zanshin
+      const activeP = fp < 0.14 ? 0 : Math.min(1, (fp - 0.14) / 0.68);
+      const osc = fp < 0.14 ? -0.7 : Math.sin(activeP * 5.0 * Math.PI);
+      const oscCos = fp < 0.14 ? 0.5 : Math.cos(activeP * 5.0 * Math.PI);
+      const amp = 1 - zanshinBlend * 0.65;
+      rig.pelvisPivot.position.y = damp(rig.pelvisPivot.position.y, 0.76 + Math.abs(oscCos) * 0.06, kFlame, dt);
+      rig.spinePivot.rotation.x = damp(rig.spinePivot.rotation.x, 0.2, kFlame, dt);
+      rig.spinePivot.rotation.z = damp(rig.spinePivot.rotation.z, osc * 0.24 * amp, kFlame, dt);
+      rig.pelvisPivot.rotation.y = damp(rig.pelvisPivot.rotation.y, osc * 1.05 * amp, kFlame, dt);
+      rig.rightShoulderPivot.rotation.x = damp(rig.rightShoulderPivot.rotation.x, -1.36 + oscCos * 0.62 * amp, kFlame, dt);
+      rig.rightShoulderPivot.rotation.y = damp(rig.rightShoulderPivot.rotation.y, osc * 0.58 * amp, kFlame, dt);
+      rig.rightShoulderPivot.rotation.z = damp(rig.rightShoulderPivot.rotation.z, osc * 1.42 * amp, kFlame, dt);
+      rig.rightElbowPivot.rotation.x = damp(rig.rightElbowPivot.rotation.x, -0.26, kFlame, dt);
+      rig.rightWristPivot.rotation.z = damp(rig.rightWristPivot.rotation.z, -osc * 1.24 * amp, kFlame, dt);
+      rig.leftShoulderPivot.rotation.x = damp(rig.leftShoulderPivot.rotation.x, 0.28 - osc * 0.45 * amp, kFlame, dt);
+      rig.leftShoulderPivot.rotation.z = damp(rig.leftShoulderPivot.rotation.z, -0.58, kFlame, dt);
+      rig.leftHipPivot.rotation.x = damp(rig.leftHipPivot.rotation.x, -0.48, kFlame, dt);
+      rig.rightHipPivot.rotation.x = damp(rig.rightHipPivot.rotation.x, 0.34, kFlame, dt);
+      rig.leftKneePivot.rotation.x = damp(rig.leftKneePivot.rotation.x, 0.66, kFlame, dt);
+    } else if (flameSkillProfile === 'crimson_flame_wave') {
+      // 7th Form — Kōen Reppa (Crimson Flame Wave): Wide rooted stance -> twin ranged forward-then-backhand sweeping launches -> poised wide Zanshin
+      const slash1 = fp < 0.18 ? 0 : Math.min(1, (fp - 0.18) / 0.26);
+      const slash2 = fp < 0.48 ? 0 : Math.min(1, (fp - 0.48) / 0.28);
+      const ease1 = 1 - Math.pow(1 - slash1, 3);
+      const ease2 = 1 - Math.pow(1 - slash2, 3);
+      const sweepYaw = THREE.MathUtils.lerp(-1.05, 1.18, ease1) - ease2 * 2.1;
+      const sweepArmZ = THREE.MathUtils.lerp(-1.02, 1.45, ease1) - ease2 * 2.35;
+      rig.pelvisPivot.position.y = damp(rig.pelvisPivot.position.y, 0.72, kFlame, dt);
+      rig.spinePivot.rotation.x = damp(rig.spinePivot.rotation.x, 0.22, kFlame, dt);
+      rig.pelvisPivot.rotation.y = damp(rig.pelvisPivot.rotation.y, sweepYaw * (1 - zanshinBlend * 0.4), kFlame, dt);
+      rig.rightShoulderPivot.rotation.x = damp(rig.rightShoulderPivot.rotation.x, -1.58, kFlame, dt);
+      rig.rightShoulderPivot.rotation.z = damp(rig.rightShoulderPivot.rotation.z, sweepArmZ * (1 - zanshinBlend * 0.35), kFlame, dt);
+      rig.rightElbowPivot.rotation.x = damp(rig.rightElbowPivot.rotation.x, -0.16, kFlame, dt);
+      rig.rightWristPivot.rotation.z = damp(rig.rightWristPivot.rotation.z, (ease2 > 0.1 ? 1.1 : -1.25), kFlame, dt);
+      rig.leftShoulderPivot.rotation.x = damp(rig.leftShoulderPivot.rotation.x, -0.5 + ease1 * 0.85, kFlame, dt);
+      rig.leftShoulderPivot.rotation.z = damp(rig.leftShoulderPivot.rotation.z, -0.62, kFlame, dt);
+      rig.leftHipPivot.rotation.x = damp(rig.leftHipPivot.rotation.x, -0.68, kFlame, dt);
+      rig.rightHipPivot.rotation.x = damp(rig.rightHipPivot.rotation.x, 0.48, kFlame, dt);
+      rig.leftKneePivot.rotation.x = damp(rig.leftKneePivot.rotation.x, 0.9, kFlame, dt);
+      rig.rightKneePivot.rotation.x = damp(rig.rightKneePivot.rotation.x, 0.72, kFlame, dt);
+    } else if (flameSkillProfile === 'hellfire_tempest') {
+      // 8th Form — Gōka no Tachi (Hellfire Tempest): Spring crouch -> aerial 2-turn corkscrew spin -> crushing two-handed vertical plunge slam!
+      if (fp < 0.16) {
+        const w = fp / 0.16;
+        rig.pelvisPivot.position.y = damp(rig.pelvisPivot.position.y, 0.82 - w * 0.24, kFlame, dt);
+        rig.spinePivot.rotation.x = damp(rig.spinePivot.rotation.x, 0.46 * w, kFlame, dt);
+        rig.pelvisPivot.rotation.y = damp(rig.pelvisPivot.rotation.y, -0.85 * w, kFlame, dt);
+        rig.rightShoulderPivot.rotation.x = damp(rig.rightShoulderPivot.rotation.x, -0.6, kFlame, dt);
+      } else if (fp < 0.56) {
+        const spinP = (fp - 0.16) / 0.4;
+        rig.pelvisPivot.position.y = damp(rig.pelvisPivot.position.y, 0.94, kFlame, dt);
+        rig.pelvisPivot.rotation.y = spinP * Math.PI * 4.0;
+        rig.spinePivot.rotation.x = damp(rig.spinePivot.rotation.x, -0.14, kFlame, dt);
+        rig.rightShoulderPivot.rotation.x = damp(rig.rightShoulderPivot.rotation.x, -2.15, kFlame, dt);
+        rig.rightShoulderPivot.rotation.z = damp(rig.rightShoulderPivot.rotation.z, 1.15, kFlame, dt);
+        rig.leftShoulderPivot.rotation.x = damp(rig.leftShoulderPivot.rotation.x, -1.95, kFlame, dt);
+        rig.leftShoulderPivot.rotation.z = damp(rig.leftShoulderPivot.rotation.z, -0.78, kFlame, dt);
+      } else {
+        const slamP = Math.min(1, (fp - 0.56) / 0.24);
+        const easeSlam = 1 - Math.pow(1 - slamP, 2.5);
+        rig.pelvisPivot.position.y = damp(rig.pelvisPivot.position.y, THREE.MathUtils.lerp(0.92, 0.6, easeSlam), kFlame, dt);
+        rig.pelvisPivot.rotation.y = damp(rig.pelvisPivot.rotation.y, 0, kFlame, dt);
+        rig.spinePivot.rotation.x = damp(rig.spinePivot.rotation.x, THREE.MathUtils.lerp(-0.22, 0.58, easeSlam) * (1 - zanshinBlend * 0.35), kFlame, dt);
+        rig.rightShoulderPivot.rotation.x = damp(rig.rightShoulderPivot.rotation.x, THREE.MathUtils.lerp(-2.82, -0.28, easeSlam), kFlame, dt);
+        rig.leftShoulderPivot.rotation.x = damp(rig.leftShoulderPivot.rotation.x, THREE.MathUtils.lerp(-2.72, -0.32, easeSlam), kFlame, dt);
+        rig.rightShoulderPivot.rotation.z = damp(rig.rightShoulderPivot.rotation.z, -0.18, kFlame, dt);
+        rig.leftShoulderPivot.rotation.z = damp(rig.leftShoulderPivot.rotation.z, 0.18, kFlame, dt);
+        rig.rightWristPivot.rotation.x = damp(rig.rightWristPivot.rotation.x, THREE.MathUtils.lerp(-0.4, 0.85, easeSlam), kFlame, dt);
+        rig.leftHipPivot.rotation.x = damp(rig.leftHipPivot.rotation.x, -0.96, kFlame, dt);
+        rig.leftKneePivot.rotation.x = damp(rig.leftKneePivot.rotation.x, 1.24, kFlame, dt);
+      }
     } else {
-      // 9th Form: RENGOKU (Purgatory Ultimate) — Iconic Kyojuro Stance -> Spinning Blazing Dragon Spiral Thrust
-      if (fp < 0.26) {
-        // Phase 1: "Set your heart ablaze!" High-ready deep stance holding sword across chest
-        const windup = fp / 0.26;
-        rig.pelvisPivot.position.y = damp(rig.pelvisPivot.position.y, 0.72 - windup * 0.14, kFlame, dt);
-        rig.spinePivot.rotation.x = damp(rig.spinePivot.rotation.x, 0.38 * windup, kFlame, dt);
-        rig.pelvisPivot.rotation.y = damp(rig.pelvisPivot.rotation.y, -0.85 * windup, kFlame, dt);
-        rig.rightShoulderPivot.rotation.x = damp(rig.rightShoulderPivot.rotation.x, -1.85 * windup, kFlame, dt);
-        rig.rightShoulderPivot.rotation.z = damp(rig.rightShoulderPivot.rotation.z, -0.65 * windup, kFlame, dt);
-        rig.leftShoulderPivot.rotation.x = damp(rig.leftShoulderPivot.rotation.x, -1.45 * windup, kFlame, dt);
-      } else if (fp < 0.72) {
-        // Phase 2: Supersonic spiral flame dragon dash
-        const dashP = (fp - 0.26) / 0.46;
+      // 9th Form ULTIMATE — RENGOKU (Purgatory): Iconic Kyojuro Stance -> Spinning Blazing Dragon Spiral Charge -> Heroic Zanshin Finisher
+      if (fp < 0.24) {
+        const windup = fp / 0.24;
+        rig.pelvisPivot.position.y = damp(rig.pelvisPivot.position.y, 0.74 - windup * 0.18, kFlame, dt);
+        rig.spinePivot.rotation.x = damp(rig.spinePivot.rotation.x, 0.42 * windup, kFlame, dt);
+        rig.pelvisPivot.rotation.y = damp(rig.pelvisPivot.rotation.y, -0.9 * windup, kFlame, dt);
+        rig.rightShoulderPivot.rotation.x = damp(rig.rightShoulderPivot.rotation.x, -1.92 * windup, kFlame, dt);
+        rig.rightShoulderPivot.rotation.z = damp(rig.rightShoulderPivot.rotation.z, -0.68 * windup, kFlame, dt);
+        rig.leftShoulderPivot.rotation.x = damp(rig.leftShoulderPivot.rotation.x, -1.52 * windup, kFlame, dt);
+        rig.leftHipPivot.rotation.x = damp(rig.leftHipPivot.rotation.x, -0.92 * windup, kFlame, dt);
+        rig.leftKneePivot.rotation.x = damp(rig.leftKneePivot.rotation.x, 1.22 * windup, kFlame, dt);
+      } else if (fp < 0.74) {
+        const dashP = (fp - 0.24) / 0.5;
         rig.pelvisPivot.position.y = damp(rig.pelvisPivot.position.y, 0.76, kFlame, dt);
-        rig.pelvisPivot.rotation.y = dashP * Math.PI * 4.0;
+        rig.pelvisPivot.rotation.y = dashP * Math.PI * 4.5;
         rig.spinePivot.rotation.x = damp(rig.spinePivot.rotation.x, 0.46, kFlame, dt);
         rig.rightShoulderPivot.rotation.x = damp(rig.rightShoulderPivot.rotation.x, -1.58, kFlame, dt);
         rig.rightShoulderPivot.rotation.z = damp(rig.rightShoulderPivot.rotation.z, 1.48, kFlame, dt);
         rig.rightElbowPivot.rotation.x = damp(rig.rightElbowPivot.rotation.x, -0.14, kFlame, dt);
       } else {
-        // Phase 3: Dramatic heroic finisher follow-through
         rig.pelvisPivot.position.y = damp(rig.pelvisPivot.position.y, 0.78, kFlame, dt);
-        rig.spinePivot.rotation.x = damp(rig.spinePivot.rotation.x, 0.12, kFlame, dt);
-        rig.pelvisPivot.rotation.y = damp(rig.pelvisPivot.rotation.y, 0.95, kFlame, dt);
-        rig.rightShoulderPivot.rotation.x = damp(rig.rightShoulderPivot.rotation.x, -1.35, kFlame, dt);
-        rig.rightShoulderPivot.rotation.z = damp(rig.rightShoulderPivot.rotation.z, 1.42, kFlame, dt);
+        rig.spinePivot.rotation.x = damp(rig.spinePivot.rotation.x, 0.14, kFlame, dt);
+        rig.pelvisPivot.rotation.y = damp(rig.pelvisPivot.rotation.y, 0.96, kFlame, dt);
+        rig.rightShoulderPivot.rotation.x = damp(rig.rightShoulderPivot.rotation.x, -1.36, kFlame, dt);
+        rig.rightShoulderPivot.rotation.z = damp(rig.rightShoulderPivot.rotation.z, 1.44, kFlame, dt);
       }
     }
   }
@@ -13823,15 +13972,20 @@ export function animateSlayerRig(
   const isWaterSkillActive = Boolean(waterSkillProfile && waterSkillProgress > 0 && waterSkillProgress < 1);
   if (isWaterSkillActive && !isThunderSkillActive && !isFlameSkillActive) {
     const wp = THREE.MathUtils.clamp(waterSkillProgress, 0, 1);
-    const kWater = 24;
+    const kWater = 26;
+    const zanshinBlend = wp > 0.8 ? (wp - 0.8) / 0.2 : 0;
+    if (waterSkillProfile !== 'water_wheel') {
+      rig.pelvisPivot.rotation.x = damp(rig.pelvisPivot.rotation.x, 0, 18, dt);
+    }
+
     if (waterSkillProfile === 'water_surface_slash') {
-      // 1st Form (Minamo Giri): Low calm draw -> razor-flat 180-degree horizontal decapitation wave
+      // 1st Form — Minamo Giri (Water Surface Slash): Low calm draw -> razor-flat 180° horizontal decapitation wave -> composed Zanshin
       const cut = wp < 0.2 ? 0 : Math.min(1, (wp - 0.2) / 0.34);
       const easeCut = 1 - Math.pow(1 - cut, 3);
-      rig.pelvisPivot.position.y = damp(rig.pelvisPivot.position.y, 0.7, kWater, dt);
-      rig.spinePivot.rotation.x = damp(rig.spinePivot.rotation.x, 0.28, kWater, dt);
-      rig.pelvisPivot.rotation.y = damp(rig.pelvisPivot.rotation.y, THREE.MathUtils.lerp(-1.05, 1.32, easeCut), kWater, dt);
-      rig.leftShoulderPivot.rotation.x = damp(rig.leftShoulderPivot.rotation.x, THREE.MathUtils.lerp(-0.65, 0.62, easeCut), kWater, dt);
+      rig.pelvisPivot.position.y = damp(rig.pelvisPivot.position.y, THREE.MathUtils.lerp(0.68, 0.76, zanshinBlend), kWater, dt);
+      rig.spinePivot.rotation.x = damp(rig.spinePivot.rotation.x, THREE.MathUtils.lerp(0.28, 0.14, zanshinBlend), kWater, dt);
+      rig.pelvisPivot.rotation.y = damp(rig.pelvisPivot.rotation.y, THREE.MathUtils.lerp(-1.08, 1.34, easeCut) * (1 - zanshinBlend * 0.35), kWater, dt);
+      rig.leftShoulderPivot.rotation.x = damp(rig.leftShoulderPivot.rotation.x, THREE.MathUtils.lerp(-0.66, 0.62, easeCut), kWater, dt);
       rig.leftShoulderPivot.rotation.z = damp(rig.leftShoulderPivot.rotation.z, -0.48, kWater, dt);
       rig.rightShoulderPivot.rotation.x = damp(rig.rightShoulderPivot.rotation.x, THREE.MathUtils.lerp(-0.35, -1.62, easeCut), kWater, dt);
       rig.rightShoulderPivot.rotation.y = damp(rig.rightShoulderPivot.rotation.y, THREE.MathUtils.lerp(-0.85, 0.78, easeCut), kWater, dt);
@@ -13843,68 +13997,72 @@ export function animateSlayerRig(
       rig.leftKneePivot.rotation.x = damp(rig.leftKneePivot.rotation.x, 1.02, kWater, dt);
       rig.rightKneePivot.rotation.x = damp(rig.rightKneePivot.rotation.x, 0.72, kWater, dt);
     } else if (waterSkillProfile === 'water_wheel') {
-      // 2nd Form (Mizu Guruma): Iconic full 360-degree vertical somersault wheel slash!
-      const wheelSpin = wp < 0.14 ? 0 : Math.min(1, (wp - 0.14) / 0.68);
+      // 2nd Form — Mizu Guruma (Water Wheel): Spring crouch -> full 360° vertical forward somersault wheel slash -> clean grounded landing Zanshin
+      const wheelSpin = wp < 0.14 ? 0 : Math.min(1, (wp - 0.14) / 0.66);
       const wheelEase = wheelSpin * wheelSpin * (3 - 2 * wheelSpin);
-      const flipAngle = wheelEase * Math.PI * 2;
+      const flipAngle = wheelSpin >= 1 ? 0 : wheelEase * Math.PI * 2;
       const tuck = Math.sin(wheelSpin * Math.PI);
-      rig.pelvisPivot.position.y = damp(rig.pelvisPivot.position.y, 0.82 + tuck * 0.24, kWater, dt);
+      rig.pelvisPivot.position.y = damp(rig.pelvisPivot.position.y, wp < 0.14 ? 0.66 : 0.82 + tuck * 0.24, kWater, dt);
       rig.pelvisPivot.rotation.x = flipAngle;
       rig.pelvisPivot.rotation.y = damp(rig.pelvisPivot.rotation.y, 0.18 * tuck, kWater, dt);
-      rig.spinePivot.rotation.x = damp(rig.spinePivot.rotation.x, 0.42 * tuck, kWater, dt);
-      rig.rightShoulderPivot.rotation.x = damp(rig.rightShoulderPivot.rotation.x, -2.55, kWater, dt);
-      rig.rightShoulderPivot.rotation.z = damp(rig.rightShoulderPivot.rotation.z, 0.22, kWater, dt);
-      rig.leftShoulderPivot.rotation.x = damp(rig.leftShoulderPivot.rotation.x, -2.42, kWater, dt);
-      rig.leftShoulderPivot.rotation.z = damp(rig.leftShoulderPivot.rotation.z, -0.22, kWater, dt);
+      rig.spinePivot.rotation.x = damp(rig.spinePivot.rotation.x, wp < 0.14 ? 0.42 : 0.42 * tuck + 0.12 * zanshinBlend, kWater, dt);
+      rig.rightShoulderPivot.rotation.x = damp(rig.rightShoulderPivot.rotation.x, THREE.MathUtils.lerp(-2.55, -1.35, zanshinBlend), kWater, dt);
+      rig.rightShoulderPivot.rotation.z = damp(rig.rightShoulderPivot.rotation.z, 0.24, kWater, dt);
+      rig.leftShoulderPivot.rotation.x = damp(rig.leftShoulderPivot.rotation.x, THREE.MathUtils.lerp(-2.42, -1.05, zanshinBlend), kWater, dt);
+      rig.leftShoulderPivot.rotation.z = damp(rig.leftShoulderPivot.rotation.z, -0.24, kWater, dt);
       rig.rightElbowPivot.rotation.x = damp(rig.rightElbowPivot.rotation.x, -0.18, kWater, dt);
       rig.leftElbowPivot.rotation.x = damp(rig.leftElbowPivot.rotation.x, -0.26, kWater, dt);
-      rig.rightWristPivot.rotation.x = damp(rig.rightWristPivot.rotation.x, 0.58, kWater, dt);
+      rig.rightWristPivot.rotation.x = damp(rig.rightWristPivot.rotation.x, 0.58 * (1 - zanshinBlend * 0.5), kWater, dt);
       rig.leftHipPivot.rotation.x = damp(rig.leftHipPivot.rotation.x, -0.95 * tuck - 0.24, kWater, dt);
       rig.rightHipPivot.rotation.x = damp(rig.rightHipPivot.rotation.x, -0.75 * tuck + 0.18, kWater, dt);
       rig.leftKneePivot.rotation.x = damp(rig.leftKneePivot.rotation.x, 1.35 * tuck + 0.24, kWater, dt);
       rig.rightKneePivot.rotation.x = damp(rig.rightKneePivot.rotation.x, 1.2 * tuck + 0.22, kWater, dt);
     } else if (waterSkillProfile === 'flowing_dance') {
-      // 3rd Form (Ryūryū Mai): Graceful serpentine figure-8 flowing steps & sweeping wave arcs
-      const wave = Math.sin(wp * Math.PI * 4.5);
-      const bank = Math.cos(wp * Math.PI * 4.5);
+      // 3rd Form — Ryūryū Mai (Flowing Dance): Graceful serpentine figure-8 footwork & sweeping wave arcs -> fluid Zanshin
+      const activeP = wp < 0.12 ? 0 : Math.min(1, (wp - 0.12) / 0.72);
+      const wave = Math.sin(activeP * Math.PI * 4.5);
+      const bank = Math.cos(activeP * Math.PI * 4.5);
+      const amp = 1 - zanshinBlend * 0.6;
       rig.pelvisPivot.position.y = damp(rig.pelvisPivot.position.y, 0.74 + Math.abs(bank) * 0.08, kWater, dt);
-      rig.pelvisPivot.rotation.y = damp(rig.pelvisPivot.rotation.y, wave * 1.15, kWater, dt);
+      rig.pelvisPivot.rotation.y = damp(rig.pelvisPivot.rotation.y, wave * 1.18 * amp, kWater, dt);
       rig.spinePivot.rotation.x = damp(rig.spinePivot.rotation.x, 0.24, kWater, dt);
-      rig.spinePivot.rotation.z = damp(rig.spinePivot.rotation.z, bank * 0.26, kWater, dt);
-      rig.rightShoulderPivot.rotation.x = damp(rig.rightShoulderPivot.rotation.x, -1.48 + bank * 0.45, kWater, dt);
-      rig.rightShoulderPivot.rotation.z = damp(rig.rightShoulderPivot.rotation.z, wave * 1.42, kWater, dt);
+      rig.spinePivot.rotation.z = damp(rig.spinePivot.rotation.z, bank * 0.26 * amp, kWater, dt);
+      rig.rightShoulderPivot.rotation.x = damp(rig.rightShoulderPivot.rotation.x, -1.48 + bank * 0.45 * amp, kWater, dt);
+      rig.rightShoulderPivot.rotation.z = damp(rig.rightShoulderPivot.rotation.z, wave * 1.44 * amp, kWater, dt);
       rig.rightElbowPivot.rotation.x = damp(rig.rightElbowPivot.rotation.x, -0.2, kWater, dt);
-      rig.rightWristPivot.rotation.z = damp(rig.rightWristPivot.rotation.z, -wave * 1.18, kWater, dt);
-      rig.leftShoulderPivot.rotation.x = damp(rig.leftShoulderPivot.rotation.x, -0.45 - bank * 0.45, kWater, dt);
-      rig.leftShoulderPivot.rotation.z = damp(rig.leftShoulderPivot.rotation.z, -0.58 - wave * 0.25, kWater, dt);
+      rig.rightWristPivot.rotation.z = damp(rig.rightWristPivot.rotation.z, -wave * 1.18 * amp, kWater, dt);
+      rig.leftShoulderPivot.rotation.x = damp(rig.leftShoulderPivot.rotation.x, -0.45 - bank * 0.45 * amp, kWater, dt);
+      rig.leftShoulderPivot.rotation.z = damp(rig.leftShoulderPivot.rotation.z, -0.58 - wave * 0.25 * amp, kWater, dt);
       rig.leftHipPivot.rotation.x = damp(rig.leftHipPivot.rotation.x, -0.58 * Math.max(0, wave) - 0.25, kWater, dt);
       rig.rightHipPivot.rotation.x = damp(rig.rightHipPivot.rotation.x, -0.58 * Math.max(0, -wave) - 0.25, kWater, dt);
       rig.leftKneePivot.rotation.x = damp(rig.leftKneePivot.rotation.x, 0.72, kWater, dt);
       rig.rightKneePivot.rotation.x = damp(rig.rightKneePivot.rotation.x, 0.72, kWater, dt);
     } else if (waterSkillProfile === 'striking_tide') {
-      // 4th Form (Uchishio): 3 consecutive surging crashing tide slashes (low-right, high-left, sweeping cleave)
-      const beat = Math.sin(wp * Math.PI * 6.0);
-      const stepPhase = Math.floor(wp * 3);
+      // 4th Form — Uchishio (Striking Tide): 3 consecutive surging tide slashes (low-right, high-left, sweeping cleave) -> Zanshin
+      const activeP = wp < 0.14 ? 0 : Math.min(1, (wp - 0.14) / 0.68);
+      const beat = wp < 0.14 ? -0.85 : Math.sin(activeP * Math.PI * 6.0);
+      const stepPhase = Math.floor(activeP * 3);
       const lift = stepPhase === 1 ? -0.18 : 0.34;
+      const amp = 1 - zanshinBlend * 0.6;
       rig.pelvisPivot.position.y = damp(rig.pelvisPivot.position.y, 0.72, kWater, dt);
-      rig.pelvisPivot.rotation.y = damp(rig.pelvisPivot.rotation.y, beat * 1.22, kWater, dt);
-      rig.spinePivot.rotation.x = damp(rig.spinePivot.rotation.x, lift, kWater, dt);
-      rig.spinePivot.rotation.z = damp(rig.spinePivot.rotation.z, beat * 0.22, kWater, dt);
-      rig.rightShoulderPivot.rotation.x = damp(rig.rightShoulderPivot.rotation.x, -1.55 - (stepPhase === 1 ? 0.55 : 0), kWater, dt);
-      rig.rightShoulderPivot.rotation.z = damp(rig.rightShoulderPivot.rotation.z, beat * 1.48, kWater, dt);
+      rig.pelvisPivot.rotation.y = damp(rig.pelvisPivot.rotation.y, beat * 1.22 * amp, kWater, dt);
+      rig.spinePivot.rotation.x = damp(rig.spinePivot.rotation.x, lift * amp + 0.12 * zanshinBlend, kWater, dt);
+      rig.spinePivot.rotation.z = damp(rig.spinePivot.rotation.z, beat * 0.22 * amp, kWater, dt);
+      rig.rightShoulderPivot.rotation.x = damp(rig.rightShoulderPivot.rotation.x, -1.55 - (stepPhase === 1 ? 0.55 : 0) * amp, kWater, dt);
+      rig.rightShoulderPivot.rotation.z = damp(rig.rightShoulderPivot.rotation.z, beat * 1.48 * amp, kWater, dt);
       rig.rightElbowPivot.rotation.x = damp(rig.rightElbowPivot.rotation.x, -0.18, kWater, dt);
-      rig.rightWristPivot.rotation.z = damp(rig.rightWristPivot.rotation.z, -beat * 1.28, kWater, dt);
+      rig.rightWristPivot.rotation.z = damp(rig.rightWristPivot.rotation.z, -beat * 1.28 * amp, kWater, dt);
       rig.leftShoulderPivot.rotation.x = damp(rig.leftShoulderPivot.rotation.x, 0.42, kWater, dt);
       rig.leftShoulderPivot.rotation.z = damp(rig.leftShoulderPivot.rotation.z, -0.56, kWater, dt);
       rig.leftHipPivot.rotation.x = damp(rig.leftHipPivot.rotation.x, -0.74, kWater, dt);
       rig.rightHipPivot.rotation.x = damp(rig.rightHipPivot.rotation.x, 0.48, kWater, dt);
       rig.leftKneePivot.rotation.x = damp(rig.leftKneePivot.rotation.x, 0.92, kWater, dt);
     } else if (waterSkillProfile === 'blessed_rain') {
-      // 5th Form (Kanten no Jiu): Serene merciful descent -> single graceful fluid sweeping arc
-      const arc = wp < 0.24 ? 0 : Math.min(1, (wp - 0.24) / 0.56);
+      // 5th Form — Kanten no Jiu (Blessed Rain After the Drought): Serene poised pause -> single merciful fluid arc -> gentle Zanshin
+      const arc = wp < 0.24 ? 0 : Math.min(1, (wp - 0.24) / 0.54);
       const smoothArc = arc * arc * (3 - 2 * arc);
       rig.pelvisPivot.position.y = damp(rig.pelvisPivot.position.y, 0.84 - smoothArc * 0.08, kWater, dt);
-      rig.pelvisPivot.rotation.y = damp(rig.pelvisPivot.rotation.y, THREE.MathUtils.lerp(-0.78, 0.92, smoothArc), kWater, dt);
+      rig.pelvisPivot.rotation.y = damp(rig.pelvisPivot.rotation.y, THREE.MathUtils.lerp(-0.78, 0.92, smoothArc) * (1 - zanshinBlend * 0.35), kWater, dt);
       rig.spinePivot.rotation.x = damp(rig.spinePivot.rotation.x, THREE.MathUtils.lerp(-0.08, 0.24, smoothArc), kWater, dt);
       rig.headGroup.rotation.x = damp(rig.headGroup.rotation.x, THREE.MathUtils.lerp(0.06, 0.22, smoothArc), kWater, dt);
       rig.rightShoulderPivot.rotation.x = damp(rig.rightShoulderPivot.rotation.x, THREE.MathUtils.lerp(-2.35, -1.15, smoothArc), kWater, dt);
@@ -13917,12 +14075,12 @@ export function animateSlayerRig(
       rig.rightHipPivot.rotation.x = damp(rig.rightHipPivot.rotation.x, 0.28, kWater, dt);
       rig.leftKneePivot.rotation.x = damp(rig.leftKneePivot.rotation.x, 0.45, kWater, dt);
     } else if (waterSkillProfile === 'whirlpool') {
-      // 6th Form (Nejire Uzu): High-speed 360-degree corkscrew water vortex twisting upper & lower torso!
-      const spinTurns = 3.0;
-      rig.pelvisPivot.position.y = damp(rig.pelvisPivot.position.y, 0.78 + Math.sin(wp * Math.PI) * 0.14, kWater, dt);
-      rig.pelvisPivot.rotation.y = wp * Math.PI * 2 * spinTurns;
+      // 6th Form — Nejire Uzu (Whirlpool): Coiled crouch -> high-speed 3-turn helical water vortex -> Zanshin stop
+      const spinP = wp < 0.14 ? 0 : Math.min(1, (wp - 0.14) / 0.68);
+      rig.pelvisPivot.position.y = damp(rig.pelvisPivot.position.y, 0.78 + Math.sin(spinP * Math.PI) * 0.16, kWater, dt);
+      rig.pelvisPivot.rotation.y = wp < 0.14 ? damp(rig.pelvisPivot.rotation.y, -0.9, kWater, dt) : spinP * Math.PI * 6.0;
       rig.spinePivot.rotation.x = damp(rig.spinePivot.rotation.x, 0.22, kWater, dt);
-      rig.spinePivot.rotation.z = damp(rig.spinePivot.rotation.z, 0.24, kWater, dt);
+      rig.spinePivot.rotation.z = damp(rig.spinePivot.rotation.z, 0.24 * (1 - zanshinBlend), kWater, dt);
       rig.rightShoulderPivot.rotation.x = damp(rig.rightShoulderPivot.rotation.x, -1.56, kWater, dt);
       rig.rightShoulderPivot.rotation.z = damp(rig.rightShoulderPivot.rotation.z, 1.48, kWater, dt);
       rig.rightElbowPivot.rotation.x = damp(rig.rightElbowPivot.rotation.x, -0.14, kWater, dt);
@@ -13932,12 +14090,12 @@ export function animateSlayerRig(
       rig.leftKneePivot.rotation.x = damp(rig.leftKneePivot.rotation.x, 0.62, kWater, dt);
       rig.rightKneePivot.rotation.x = damp(rig.rightKneePivot.rotation.x, 0.62, kWater, dt);
     } else if (waterSkillProfile === 'drop_ripple_thrust') {
-      // 7th Form (Shizuku Hamon Tsuki): Fastest coiled stance -> laser-straight two-hand piercing thrust!
+      // 7th Form — Shizuku Hamon Tsuki (Drop Ripple Thrust): Fastest coiled stance -> laser-straight two-hand piercing thrust -> sharp Zanshin
       const thrust = wp < 0.18 ? 0 : Math.min(1, (wp - 0.18) / 0.22);
       const easeThrust = 1 - Math.pow(1 - thrust, 3);
-      rig.pelvisPivot.position.y = damp(rig.pelvisPivot.position.y, THREE.MathUtils.lerp(0.62, 0.72, easeThrust), kWater, dt);
-      rig.spinePivot.rotation.x = damp(rig.spinePivot.rotation.x, THREE.MathUtils.lerp(0.24, 0.44, easeThrust), kWater, dt);
-      rig.pelvisPivot.rotation.y = damp(rig.pelvisPivot.rotation.y, THREE.MathUtils.lerp(-0.72, 0.36, easeThrust), kWater, dt);
+      rig.pelvisPivot.position.y = damp(rig.pelvisPivot.position.y, THREE.MathUtils.lerp(0.62, 0.74, easeThrust), kWater, dt);
+      rig.spinePivot.rotation.x = damp(rig.spinePivot.rotation.x, THREE.MathUtils.lerp(0.24, 0.44, easeThrust) * (1 - zanshinBlend * 0.4), kWater, dt);
+      rig.pelvisPivot.rotation.y = damp(rig.pelvisPivot.rotation.y, THREE.MathUtils.lerp(-0.74, 0.36, easeThrust) * (1 - zanshinBlend * 0.35), kWater, dt);
       rig.rightShoulderPivot.rotation.x = damp(rig.rightShoulderPivot.rotation.x, THREE.MathUtils.lerp(-0.42, -1.68, easeThrust), kWater, dt);
       rig.rightShoulderPivot.rotation.z = damp(rig.rightShoulderPivot.rotation.z, THREE.MathUtils.lerp(0.32, 0.08, easeThrust), kWater, dt);
       rig.rightElbowPivot.rotation.x = damp(rig.rightElbowPivot.rotation.x, THREE.MathUtils.lerp(-1.55, -0.04, easeThrust), kWater, dt);
@@ -13949,11 +14107,11 @@ export function animateSlayerRig(
       rig.rightHipPivot.rotation.x = damp(rig.rightHipPivot.rotation.x, 0.72, kWater, dt);
       rig.leftKneePivot.rotation.x = damp(rig.leftKneePivot.rotation.x, 1.18, kWater, dt);
     } else if (waterSkillProfile === 'waterfall_basin') {
-      // 8th Form (Takitsubo): High soaring leap with two-handed overhead grip -> crushing vertical waterfall slam!
+      // 8th Form — Takitsubo (Waterfall Basin): High soaring leap with two-handed overhead grip -> crushing vertical waterfall slam -> Zanshin
       const slam = wp < 0.4 ? 0 : Math.min(1, (wp - 0.4) / 0.26);
       const easeSlam = 1 - Math.pow(1 - slam, 2.5);
-      rig.pelvisPivot.position.y = damp(rig.pelvisPivot.position.y, wp < 0.4 ? 0.96 : 0.62, kWater, dt);
-      rig.spinePivot.rotation.x = damp(rig.spinePivot.rotation.x, THREE.MathUtils.lerp(-0.32, 0.58, easeSlam), kWater, dt);
+      rig.pelvisPivot.position.y = damp(rig.pelvisPivot.position.y, wp < 0.4 ? 0.96 : THREE.MathUtils.lerp(0.62, 0.74, zanshinBlend), kWater, dt);
+      rig.spinePivot.rotation.x = damp(rig.spinePivot.rotation.x, THREE.MathUtils.lerp(-0.32, 0.58, easeSlam) * (1 - zanshinBlend * 0.4), kWater, dt);
       rig.rightShoulderPivot.rotation.x = damp(rig.rightShoulderPivot.rotation.x, THREE.MathUtils.lerp(-2.88, -0.28, easeSlam), kWater, dt);
       rig.rightShoulderPivot.rotation.y = damp(rig.rightShoulderPivot.rotation.y, 0.26, kWater, dt);
       rig.rightShoulderPivot.rotation.z = damp(rig.rightShoulderPivot.rotation.z, -0.2, kWater, dt);
@@ -13967,27 +14125,28 @@ export function animateSlayerRig(
       rig.rightHipPivot.rotation.x = damp(rig.rightHipPivot.rotation.x, wp < 0.4 ? 0.25 : 0.58, kWater, dt);
       rig.leftKneePivot.rotation.x = damp(rig.leftKneePivot.rotation.x, wp < 0.4 ? 0.88 : 1.24, kWater, dt);
     } else if (waterSkillProfile === 'splashing_water_flow') {
-      // 9th Form (Suiryū Shibuki): 5 agile zigzag splashing footwork dashes & alternating rapid cross-slashes
-      const zig = Math.sin(wp * Math.PI * 10.0);
+      // 9th Form — Suiryū Shibuki (Splashing Water Flow): 5 agile zigzag splashing footwork dashes & alternating rapid cross-slashes -> Zanshin
+      const activeP = wp < 0.12 ? 0 : Math.min(1, (wp - 0.12) / 0.72);
+      const zig = wp < 0.12 ? -0.8 : Math.sin(activeP * Math.PI * 10.0);
       const bank = zig >= 0 ? 1 : -1;
+      const amp = 1 - zanshinBlend * 0.65;
       rig.pelvisPivot.position.y = damp(rig.pelvisPivot.position.y, 0.68 + Math.abs(zig) * 0.1, kWater, dt);
-      rig.pelvisPivot.rotation.y = damp(rig.pelvisPivot.rotation.y, zig * 1.18, kWater, dt);
+      rig.pelvisPivot.rotation.y = damp(rig.pelvisPivot.rotation.y, zig * 1.18 * amp, kWater, dt);
       rig.spinePivot.rotation.x = damp(rig.spinePivot.rotation.x, 0.36, kWater, dt);
-      rig.spinePivot.rotation.z = damp(rig.spinePivot.rotation.z, bank * 0.3, kWater, dt);
+      rig.spinePivot.rotation.z = damp(rig.spinePivot.rotation.z, bank * 0.3 * amp, kWater, dt);
       rig.rightShoulderPivot.rotation.x = damp(rig.rightShoulderPivot.rotation.x, -1.52, kWater, dt);
-      rig.rightShoulderPivot.rotation.z = damp(rig.rightShoulderPivot.rotation.z, zig * 1.48, kWater, dt);
+      rig.rightShoulderPivot.rotation.z = damp(rig.rightShoulderPivot.rotation.z, zig * 1.48 * amp, kWater, dt);
       rig.rightElbowPivot.rotation.x = damp(rig.rightElbowPivot.rotation.x, -0.22, kWater, dt);
-      rig.rightWristPivot.rotation.z = damp(rig.rightWristPivot.rotation.z, -zig * 1.24, kWater, dt);
+      rig.rightWristPivot.rotation.z = damp(rig.rightWristPivot.rotation.z, -zig * 1.24 * amp, kWater, dt);
       rig.leftShoulderPivot.rotation.x = damp(rig.leftShoulderPivot.rotation.x, 0.44, kWater, dt);
-      rig.leftShoulderPivot.rotation.z = damp(rig.leftShoulderPivot.rotation.z, -0.52 - bank * 0.24, kWater, dt);
+      rig.leftShoulderPivot.rotation.z = damp(rig.leftShoulderPivot.rotation.z, -0.52 - bank * 0.24 * amp, kWater, dt);
       rig.leftHipPivot.rotation.x = damp(rig.leftHipPivot.rotation.x, -0.72, kWater, dt);
       rig.rightHipPivot.rotation.x = damp(rig.rightHipPivot.rotation.x, 0.52, kWater, dt);
       rig.leftKneePivot.rotation.x = damp(rig.leftKneePivot.rotation.x, 0.96, kWater, dt);
       rig.rightKneePivot.rotation.x = damp(rig.rightKneePivot.rotation.x, 0.84, kWater, dt);
     } else {
-      // 10th Form Ultimate (Seisei Ruten — Fluxo Constante / Dragão de Água):
-      // Phase 1: Deep focused river-coil draw -> Phase 2: Accelerating 4.5-turn surging Water Dragon spiral
-      // -> Phase 3: Dramatic heroic horizontal Dragon cleave follow-through!
+      // 10th Form ULTIMATE — Seisei Ruten (Constant Flux / Water Dragon):
+      // Phase 1: Deep focused river-coil draw -> Phase 2: Accelerating 4.5-turn surging Water Dragon spiral -> Phase 3: Heroic Zanshin follow-through
       if (wp < 0.22) {
         const c = wp / 0.22;
         rig.pelvisPivot.position.y = damp(rig.pelvisPivot.position.y, THREE.MathUtils.lerp(0.8, 0.56, c), kWater, dt);
@@ -14001,7 +14160,6 @@ export function animateSlayerRig(
         rig.leftKneePivot.rotation.x = damp(rig.leftKneePivot.rotation.x, 1.32 * c, kWater, dt);
       } else if (wp < 0.78) {
         const surgeP = (wp - 0.22) / 0.56;
-        // Accelerating spiral rotations (Seisei Ruten gains power with every rotation!)
         const accelTurns = Math.pow(surgeP, 1.25) * 4.5;
         rig.pelvisPivot.position.y = damp(rig.pelvisPivot.position.y, 0.74 + Math.sin(surgeP * Math.PI * 3) * 0.1, kWater, dt);
         rig.pelvisPivot.rotation.y = accelTurns * Math.PI * 2;
@@ -14014,7 +14172,6 @@ export function animateSlayerRig(
         rig.leftShoulderPivot.rotation.x = damp(rig.leftShoulderPivot.rotation.x, -0.85, kWater, dt);
         rig.leftShoulderPivot.rotation.z = damp(rig.leftShoulderPivot.rotation.z, -0.82, kWater, dt);
       } else {
-        // Phase 3: Heroic Zanshin follow-through as the Water Dragon dissipates
         rig.pelvisPivot.position.y = damp(rig.pelvisPivot.position.y, 0.76, kWater, dt);
         rig.spinePivot.rotation.x = damp(rig.spinePivot.rotation.x, 0.14, kWater, dt);
         rig.spinePivot.rotation.z = damp(rig.spinePivot.rotation.z, 0, kWater, dt);
@@ -14023,6 +14180,11 @@ export function animateSlayerRig(
         rig.rightShoulderPivot.rotation.z = damp(rig.rightShoulderPivot.rotation.z, 1.44, kWater, dt);
         rig.rightElbowPivot.rotation.x = damp(rig.rightElbowPivot.rotation.x, -0.18, kWater, dt);
       }
+    }
+  } else if (!isThunderSkillActive && !isFlameSkillActive) {
+    // Ensure somersault pelvis pitch always resets cleanly outside active breathing skills
+    if (Math.abs(rig.pelvisPivot.rotation.x) > 0.001) {
+      rig.pelvisPivot.rotation.x = damp(rig.pelvisPivot.rotation.x, 0, 16, dt);
     }
   }
 

@@ -12,6 +12,7 @@ import {
   createUkiyoeSlashPool,
   type UkiyoeSlashQuality,
 } from './ukiyoeSlashVfx';
+import { createBreathingSculptVfxPool } from './breathingFormSculptVfx';
 
 export interface Vec2XZ {
   x: number;
@@ -2474,7 +2475,9 @@ export function createThunderCombatVfxSystem(scene: THREE.Scene): ThunderCombatV
     });
   }
 
-  const ukiyoeSlashPool = createUkiyoeSlashPool(root, 'thunder', 16, 12);
+  const ukiyoeSlashPool = createUkiyoeSlashPool(root, 'thunder', 30, 16);
+  const thunderDragonSculpt = createBreathingSculptVfxPool(root, 'thunder_dragon', 2);
+  const _thunderStarPos = new THREE.Vector3();
 
   scene.add(root);
 
@@ -3028,22 +3031,23 @@ export function createThunderCombatVfxSystem(scene: THREE.Scene): ThunderCombatV
   ) => {
     const q = qualityScale(quality);
     if (q <= 0) return;
+    const uq: UkiyoeSlashQuality = quality === 'baixa' ? 'baixa' : 'alta';
 
-    const baseSparks = Math.max(16, Math.round(52 * q));
+    const baseSparks = Math.max(14, Math.round(40 * q));
     const spawnRadialSparks = (cx: number, cy: number, cz: number, count: number, radius: number, upBoost: number) => {
       for (let i = 0; i < count; i++) {
         const ang = Math.random() * Math.PI * 2;
         const r = Math.random() * radius;
-        const spd = 3.5 + Math.random() * 8.5;
+        const spd = 3.5 + Math.random() * 8.2;
         spawnSpark(
           cx + Math.cos(ang) * r,
-          cy + Math.random() * 1.4,
+          cy + Math.random() * 1.35,
           cz + Math.sin(ang) * r,
           Math.cos(ang) * spd + forwardDir.x * 2.5,
-          upBoost + Math.random() * 5.2,
+          upBoost + Math.random() * 5.0,
           Math.sin(ang) * spd + forwardDir.z * 2.5,
-          0.32 + Math.random() * 0.34,
-          1.0 + Math.random() * 1.35,
+          0.3 + Math.random() * 0.32,
+          0.95 + Math.random() * 1.25,
           pickThunderSparkColor()
         );
       }
@@ -3052,317 +3056,524 @@ export function createThunderCombatVfxSystem(scene: THREE.Scene): ThunderCombatV
     const ox = origin.x;
     const oy = origin.y + 1.05;
     const oz = origin.z;
-    const fwdYaw = Math.atan2(forwardDir.x, forwardDir.z) - Math.PI * 0.5;
+    const yaw = Math.atan2(forwardDir.x, forwardDir.z);
 
-    if (formIndex === 1 || formIndex === 9) {
-      // 1st Form: Hekireki Issen / 9th Form: Shinsoku (Blinding horizontal draw-cut crescent + lightning wake)
-      const isGodspeed = formIndex === 9;
-      const len = isGodspeed ? 12.2 : 7.4;
-      const boltStreams = isGodspeed ? 11 : 7;
-      spawnCrescentSlash(
-        ox + forwardDir.x * (len * 0.35),
-        oy + 0.08,
-        oz + forwardDir.z * (len * 0.35),
-        fwdYaw,
-        0.04,
-        0.08,
-        isGodspeed ? 2.4 : 1.7,
-        isGodspeed ? 5.8 : 4.2,
-        isGodspeed ? 0.42 : 0.34,
-        isGodspeed ? 8.5 : 6.2,
-        0xfef08a
+    if (formIndex === 1) {
+      // 1st Form — Hekireki Issen (Thunderclap and Flash): razor-crisp horizontal draw-cut Ukiyo-e lightning arc
+      const len = 7.6;
+      ukiyoeSlashPool.emitCustomArc(
+        {
+          x: ox + forwardDir.x * 1.4,
+          y: oy + 0.08,
+          z: oz + forwardDir.z * 1.4,
+          yaw,
+          pitch: 0.04,
+          roll: -0.08,
+          sweepDir: -1,
+          startScale: 0.96,
+          endScale: 2.45,
+          duration: 0.36,
+          spinRate: -2.4,
+          vx: forwardDir.x * 11.2,
+          vz: forwardDir.z * 11.2,
+          variant: 'primary',
+        },
+        uq
       );
-      if (isGodspeed) {
-        spawnCrescentSlash(
-          ox + forwardDir.x * (len * 0.65),
-          oy + 0.16,
-          oz + forwardDir.z * (len * 0.65),
-          fwdYaw + 0.4,
-          -0.06,
-          -0.12,
-          2.1,
-          5.2,
-          0.44,
-          -7.4,
-          0x7dd3fc
-        );
-      }
-      spawnRing(ox, origin.y + 0.2, oz, 0.5, isGodspeed ? 5.8 : 3.8, 0.38, 0xfde047);
-      spawnRing(
-        ox + forwardDir.x * len * 0.52,
-        origin.y + 0.28,
-        oz + forwardDir.z * len * 0.52,
-        0.4,
-        isGodspeed ? 5.0 : 3.1,
-        0.4,
-        0x38bdf8
+      ukiyoeSlashPool.emitCustomArc(
+        {
+          x: ox + forwardDir.x * 2.2,
+          y: oy + 0.16,
+          z: oz + forwardDir.z * 2.2,
+          yaw: yaw + 0.12,
+          pitch: -0.04,
+          roll: 0.1,
+          sweepDir: -1,
+          startScale: 0.82,
+          endScale: 2.05,
+          duration: 0.32,
+          spinRate: -3.2,
+          vx: forwardDir.x * 12.4,
+          vz: forwardDir.z * 12.4,
+          variant: 'accent',
+        },
+        uq
       );
-      for (let i = 0; i < boltStreams; i++) {
-        const spread = (i - (boltStreams - 1) * 0.5) * 0.42;
-        const yOff = (Math.random() - 0.4) * 1.1;
+      spawnRing(ox, origin.y + 0.2, oz, 0.45, 3.9, 0.36, 0xfde047);
+      spawnRing(ox + forwardDir.x * (len * 0.5), origin.y + 0.25, oz + forwardDir.z * (len * 0.5), 0.35, 3.1, 0.38, 0x7dd3fc);
+      for (let i = -1; i <= 1; i++) {
+        const spread = i * 0.55;
         spawnBoltBetween(
-          ox + rightDir.x * spread * 0.6,
-          oy + yOff,
-          oz + rightDir.z * spread * 0.6,
-          ox + forwardDir.x * len + rightDir.x * spread * 1.35,
-          oy + yOff + (Math.random() - 0.5) * 0.7,
-          oz + forwardDir.z * len + rightDir.z * spread * 1.35,
-          isGodspeed ? 0.78 : 0.55,
-          0.38,
-          0.25
+          ox + rightDir.x * spread * 0.5,
+          oy + i * 0.18,
+          oz + rightDir.z * spread * 0.5,
+          ox + forwardDir.x * len + rightDir.x * spread * 1.1,
+          oy + i * 0.12,
+          oz + forwardDir.z * len + rightDir.z * spread * 1.1,
+          0.52,
+          0.34,
+          0.2
         );
-        if (i % 2 === 0) {
-          spawnThickZigZagBolt(
-            ox + rightDir.x * spread * 0.4,
-            oy + yOff * 0.6,
-            oz + rightDir.z * spread * 0.4,
-            ox + forwardDir.x * len + rightDir.x * spread * 1.1,
-            oy + yOff * 0.6,
-            oz + forwardDir.z * len + rightDir.z * spread * 1.1,
-            4,
-            0.22,
-            0.38,
-            0.3,
-            i % 4 === 0 ? 0xfde047 : 0x38bdf8
-          );
-        }
       }
-      spawnRadialSparks(ox + forwardDir.x * (len * 0.45), origin.y + 0.5, oz + forwardDir.z * (len * 0.45), baseSparks, 2.2, 2.5);
+      spawnThickZigZagBolt(ox, oy, oz, ox + forwardDir.x * len, oy + 0.1, oz + forwardDir.z * len, 4, 0.2, 0.38, 0.28, 0xfef08a);
+      ukiyoeSlashPool.emitImpactStarburst(_thunderStarPos.set(ox + forwardDir.x * 3.0, oy + 0.12, oz + forwardDir.z * 3.0), 1.35, uq);
+      spawnRadialSparks(ox + forwardDir.x * 3.2, origin.y + 0.5, oz + forwardDir.z * 3.2, baseSparks, 2.0, 2.4);
     } else if (formIndex === 2) {
-      // 2nd Form: Inadama (5 graceful alternating fan-shaped crescent strokes + crackling bolts)
-      spawnRing(ox + forwardDir.x * 1.8, oy, oz + forwardDir.z * 1.8, 0.4, 3.8, 0.36, 0x38bdf8);
+      // 2nd Form — Inadama (Rice Spirit): 5 rapid fanned alternating Ukiyo-e lightning arcs + 1 crisp bolt per stroke
+      spawnRing(ox + forwardDir.x * 1.6, oy, oz + forwardDir.z * 1.6, 0.4, 3.9, 0.36, 0x7dd3fc);
       for (let i = 0; i < 5; i++) {
-        const fanAng = ((i - 2) / 2) * 0.74;
+        const fanAng = ((i - 2) / 2) * 0.72;
         const cosA = Math.cos(fanAng);
         const sinA = Math.sin(fanAng);
         const dx = forwardDir.x * cosA + rightDir.x * sinA;
         const dz = forwardDir.z * cosA + rightDir.z * sinA;
-        spawnCrescentSlash(
-          ox + dx * 1.85,
-          oy + (i % 2 === 0 ? 0.25 : -0.05),
-          oz + dz * 1.85,
-          fwdYaw + fanAng,
-          (i - 2) * 0.14,
-          (i % 2 === 0 ? 1 : -1) * 0.28,
-          1.2,
-          2.85,
-          0.34,
-          (i % 2 === 0 ? 1 : -1) * 5.8,
-          i % 2 === 0 ? 0xfef08a : 0x7dd3fc
+        const s: 1 | -1 = i % 2 === 0 ? 1 : -1;
+        ukiyoeSlashPool.emitCustomArc(
+          {
+            x: ox + dx * 1.55,
+            y: oy + (i % 2 === 0 ? 0.22 : -0.08),
+            z: oz + dz * 1.55,
+            yaw: yaw + fanAng,
+            pitch: s * 0.1,
+            roll: s * (0.34 + Math.abs(i - 2) * 0.12),
+            sweepDir: s,
+            startScale: 0.72,
+            endScale: 1.72,
+            duration: 0.36 + i * 0.03,
+            spinRate: s * 3.6,
+            vx: dx * 4.5,
+            vz: dz * 4.5,
+            variant: i % 2 === 0 ? 'primary' : 'accent',
+          },
+          uq
         );
-        spawnBoltBetween(
-          ox,
-          oy + 0.2,
-          oz,
-          ox + dx * 4.9,
-          oy + 0.1 + (i % 2) * 0.45,
-          oz + dz * 4.9,
-          0.48,
-          0.36,
-          0.55
-        );
+        spawnBoltBetween(ox, oy + 0.12, oz, ox + dx * 4.9, oy + 0.08 + (i % 2) * 0.35, oz + dz * 4.9, 0.44, 0.34, 0.42);
       }
-      spawnRadialSparks(ox + forwardDir.x * 2.2, origin.y + 0.7, oz + forwardDir.z * 2.2, baseSparks, 2.6, 2.2);
-    } else if (formIndex === 3 || formIndex === 6) {
-      // 3rd Form: Shūbun Seirai (vortex rings) / 6th Form: Dengō Raigō (multi-axis crescent sphere dome)
-      const isDome = formIndex === 6;
-      const rad = isDome ? 6.6 : 5.2;
-      const ringCount = isDome ? 3 : 2;
-      for (let r = 0; r < ringCount; r++) {
-        spawnRing(ox, origin.y + 0.25 + r * 0.85, oz, 0.6, rad + r * 0.6, 0.46, r % 2 === 0 ? 0xfde047 : 0x38bdf8);
-        spawnCrescentSlash(
-          ox,
-          oy + (r - 0.5) * 0.55,
-          oz,
-          fwdYaw + r * 2.1,
-          isDome ? (r - 1) * 0.42 : 0.12,
-          isDome ? (r % 2 === 0 ? 0.55 : -0.55) : 0.08,
-          2.2,
-          rad * 0.92,
-          0.46,
-          (r % 2 === 0 ? 1 : -1) * 7.5,
-          r % 2 === 0 ? 0xfde047 : 0x38bdf8
+      spawnRadialSparks(ox + forwardDir.x * 2.2, origin.y + 0.7, oz + forwardDir.z * 2.2, baseSparks, 2.4, 2.1);
+    } else if (formIndex === 3) {
+      // 3rd Form — Shūbun Seirai (Thunder Swarm): 2 stacked 360° counter-spinning electric Ukiyo-e wheels + perimeter chain bolts
+      const rad = 5.2;
+      for (let r = 0; r < 2; r++) {
+        const s: 1 | -1 = r === 0 ? 1 : -1;
+        ukiyoeSlashPool.emitCustomArc(
+          {
+            x: ox,
+            y: origin.y + 0.78 + r * 0.56,
+            z: oz,
+            yaw: yaw + r * 1.8,
+            pitch: s * 0.08,
+            roll: s * 0.12,
+            sweepDir: s,
+            startScale: 1.05,
+            endScale: 2.38,
+            duration: 0.54,
+            spinRate: s * 6.8,
+            variant: 'wheel',
+          },
+          uq
         );
+        spawnRing(ox, origin.y + 0.25 + r * 0.72, oz, 0.55, rad + r * 0.45, 0.44, r === 0 ? 0xfde047 : 0x7dd3fc);
       }
-      const spokeCount = isDome ? 12 : 8;
+      const spokeCount = 6;
       for (let i = 0; i < spokeCount; i++) {
         const a1 = (i / spokeCount) * Math.PI * 2;
         const a2 = ((i + 1) / spokeCount) * Math.PI * 2;
-        const px1 = ox + Math.cos(a1) * rad;
-        const pz1 = oz + Math.sin(a1) * rad;
-        const px2 = ox + Math.cos(a2) * rad;
-        const pz2 = oz + Math.sin(a2) * rad;
-        spawnBoltBetween(px1, oy + (i % 2) * 0.7, pz1, px2, oy + ((i + 1) % 2) * 0.7, pz2, 0.5, 0.44, 0.35);
-        if (isDome) {
-          spawnBoltBetween(ox, oy + 3.8, oz, px1, origin.y + 0.2, pz1, 0.65, 0.46, 0.4);
-        }
-      }
-      spawnRadialSparks(ox, origin.y + 0.6, oz, Math.round(baseSparks * 1.25), rad * 0.72, 3.3);
-    } else if (formIndex === 4) {
-      // 4th Form: Enrai (Projected distant thunder lance + twin crossed crescent detonations)
-      const range = 10.8;
-      for (let s = 0; s < 7; s++) {
-        const spread = (s - 3) * 0.36;
         spawnBoltBetween(
-          ox + forwardDir.x * 0.6,
-          oy + 0.2,
-          oz + forwardDir.z * 0.6,
-          ox + forwardDir.x * range + rightDir.x * spread,
-          oy + (Math.random() - 0.4) * 1.2,
-          oz + forwardDir.z * range + rightDir.z * spread,
-          0.62,
+          ox + Math.cos(a1) * rad,
+          oy + (i % 2) * 0.5,
+          oz + Math.sin(a1) * rad,
+          ox + Math.cos(a2) * rad,
+          oy + ((i + 1) % 2) * 0.5,
+          oz + Math.sin(a2) * rad,
+          0.46,
           0.42,
-          0.45
+          0.28
         );
       }
-      const tx = ox + forwardDir.x * range * 0.85;
-      const tz = oz + forwardDir.z * range * 0.85;
-      spawnCrescentSlash(tx, oy + 0.35, tz, fwdYaw, 0.35, 0.55, 1.5, 4.4, 0.42, 6.4, 0xfef08a);
-      spawnCrescentSlash(tx, oy + 0.35, tz, fwdYaw + Math.PI * 0.5, -0.35, -0.55, 1.5, 4.4, 0.42, -6.4, 0x38bdf8);
-      spawnRing(tx, origin.y + 0.35, tz, 0.4, 4.4, 0.42, 0x38bdf8);
-      spawnRadialSparks(ox + forwardDir.x * 5.2, origin.y + 0.8, oz + forwardDir.z * 5.2, baseSparks, 2.5, 2.6);
+      spawnRadialSparks(ox, origin.y + 0.6, oz, Math.round(baseSparks * 1.1), rad * 0.7, 3.0);
+    } else if (formIndex === 4) {
+      // 4th Form — Enrai (Distant Thunder): focused 3-bolt lightning lance culminating in twin crossed X-slash Ukiyo-e arcs
+      const range = 10.8;
+      for (let s = -1; s <= 1; s++) {
+        const spread = s * 0.42;
+        spawnBoltBetween(
+          ox + forwardDir.x * 0.6,
+          oy + 0.18,
+          oz + forwardDir.z * 0.6,
+          ox + forwardDir.x * range + rightDir.x * spread,
+          oy + s * 0.32,
+          oz + forwardDir.z * range + rightDir.z * spread,
+          0.58,
+          0.4,
+          0.34
+        );
+      }
+      spawnThickZigZagBolt(ox + forwardDir.x * 0.6, oy + 0.15, oz + forwardDir.z * 0.6, ox + forwardDir.x * range, oy + 0.15, oz + forwardDir.z * range, 5, 0.24, 0.42, 0.36, 0x7dd3fc);
+      const tx = ox + forwardDir.x * range * 0.84;
+      const tz = oz + forwardDir.z * range * 0.84;
+      ukiyoeSlashPool.emitCustomArc(
+        {
+          x: tx,
+          y: oy + 0.3,
+          z: tz,
+          yaw,
+          pitch: 0.14,
+          roll: 0.72,
+          sweepDir: 1,
+          startScale: 0.95,
+          endScale: 2.35,
+          duration: 0.46,
+          spinRate: 3.4,
+          variant: 'primary',
+        },
+        uq
+      );
+      ukiyoeSlashPool.emitCustomArc(
+        {
+          x: tx,
+          y: oy + 0.3,
+          z: tz,
+          yaw: yaw + 0.15,
+          pitch: -0.14,
+          roll: -0.72,
+          sweepDir: -1,
+          startScale: 0.9,
+          endScale: 2.25,
+          duration: 0.46,
+          spinRate: -3.4,
+          variant: 'accent',
+        },
+        uq
+      );
+      spawnRing(tx, origin.y + 0.32, tz, 0.45, 4.5, 0.42, 0x7dd3fc);
+      ukiyoeSlashPool.emitImpactStarburst(_thunderStarPos.set(tx, oy + 0.25, tz), 1.55, uq);
+      spawnRadialSparks(ox + forwardDir.x * 5.2, origin.y + 0.8, oz + forwardDir.z * 5.2, baseSparks, 2.4, 2.4);
     } else if (formIndex === 5) {
-      // 5th Form: Nekko Rai (Soaring vertical spiral thunder tornado + vertical rising crescent slash)
-      const cx = ox + forwardDir.x * 3.0;
-      const cz = oz + forwardDir.z * 3.0;
-      spawnCrescentSlash(cx, oy + 1.8, cz, fwdYaw, Math.PI * 0.48, 0.25, 1.8, 4.5, 0.46, 8.2, 0xfef08a);
-      spawnCrescentSlash(cx, oy + 3.4, cz, fwdYaw + 1.1, Math.PI * 0.42, -0.25, 1.4, 3.8, 0.48, -7.2, 0x38bdf8);
-      spawnRing(cx, origin.y + 0.2, cz, 0.4, 4.8, 0.44, 0xfde047);
-      spawnRing(cx, origin.y + 2.4, cz, 0.3, 3.4, 0.44, 0x38bdf8);
-      for (let i = 0; i < 9; i++) {
-        const ang = (i / 9) * Math.PI * 2;
-        const r = 0.65 + (i % 3) * 0.55;
+      // 5th Form — Netsu Kairai (Heat Lightning): soaring vertical ascending Ukiyo-e arc + 4-bolt golden/sky-blue spiral column
+      const cx = ox + forwardDir.x * 2.4;
+      const cz = oz + forwardDir.z * 2.4;
+      ukiyoeSlashPool.emitCustomArc(
+        {
+          x: cx,
+          y: oy + 1.1,
+          z: cz,
+          yaw,
+          pitch: -0.1,
+          roll: -1.48,
+          sweepDir: 1,
+          startScale: 0.95,
+          endScale: 2.55,
+          duration: 0.5,
+          spinRate: 3.8,
+          vy: 3.4,
+          variant: 'primary',
+        },
+        uq
+      );
+      ukiyoeSlashPool.emitCustomArc(
+        {
+          x: cx,
+          y: oy + 1.85,
+          z: cz,
+          yaw: yaw + 0.35,
+          pitch: 0.08,
+          roll: -1.34,
+          sweepDir: -1,
+          startScale: 0.78,
+          endScale: 2.1,
+          duration: 0.48,
+          spinRate: -4.2,
+          vy: 4.1,
+          variant: 'accent',
+        },
+        uq
+      );
+      spawnRing(cx, origin.y + 0.22, cz, 0.45, 4.8, 0.44, 0xfde047);
+      spawnRing(cx, origin.y + 2.2, cz, 0.35, 3.5, 0.44, 0x7dd3fc);
+      for (let i = 0; i < 4; i++) {
+        const ang = (i / 4) * Math.PI * 2;
+        const r = 0.8 + (i % 2) * 0.45;
         spawnBoltBetween(
           cx + Math.cos(ang) * r,
-          origin.y + 0.1,
+          origin.y + 0.15,
           cz + Math.sin(ang) * r,
-          cx + Math.cos(ang + 0.85) * (r * 0.6),
-          origin.y + 8.8,
-          cz + Math.sin(ang + 0.85) * (r * 0.6),
-          0.64,
-          0.48,
+          cx + Math.cos(ang + 1.0) * (r * 0.65),
+          origin.y + 8.4,
+          cz + Math.sin(ang + 1.0) * (r * 0.65),
+          0.58,
+          0.46,
           0
         );
       }
-      spawnRadialSparks(cx, origin.y + 1.0, cz, baseSparks, 2.4, 6.4);
-    } else if (formIndex === 7) {
-      // 7th Form: Honoikazuchi no Kami (Flaming Thunder God — articulated twin-helix Golden-Cyan Lightning Dragon!)
-      const len = 10.6;
-      const turns = 3.0;
-      const segs = 12;
-      for (let strand = 0; strand < 2; strand++) {
-        const phaseOffset = strand * Math.PI;
-        for (let s = 0; s < segs; s++) {
-          const f0 = s / segs;
-          const f1 = (s + 1) / segs;
-          const rad0 = 1.45 * Math.sin(f0 * Math.PI * 0.88 + 0.18);
-          const rad1 = 1.45 * Math.sin(f1 * Math.PI * 0.88 + 0.18);
-          const a0 = f0 * Math.PI * 2 * turns + phaseOffset;
-          const a1 = f1 * Math.PI * 2 * turns + phaseOffset;
-
-          _tmpA
-            .copy(origin)
-            .addScaledVector(forwardDir, f0 * len)
-            .addScaledVector(rightDir, Math.cos(a0) * rad0)
-            .addScaledVector(_tmpUp, 1.18 + Math.sin(a0) * rad0 * 0.72);
-          _tmpB
-            .copy(origin)
-            .addScaledVector(forwardDir, f1 * len)
-            .addScaledVector(rightDir, Math.cos(a1) * rad1)
-            .addScaledVector(_tmpUp, 1.18 + Math.sin(a1) * rad1 * 0.72);
-
-          spawnBoltBetween(_tmpA.x, _tmpA.y, _tmpA.z, _tmpB.x, _tmpB.y, _tmpB.z, 0.44, 0.56, 0.1);
-          spawnThickZigZagBolt(
-            _tmpA.x,
-            _tmpA.y,
-            _tmpA.z,
-            _tmpB.x,
-            _tmpB.y,
-            _tmpB.z,
-            2,
-            0.14,
-            0.54,
-            0.42,
-            strand === 0 ? 0xfde047 : 0x38bdf8
-          );
-        }
+      spawnRadialSparks(cx, origin.y + 1.0, cz, baseSparks, 2.2, 6.0);
+    } else if (formIndex === 6) {
+      // 6th Form — Dengō Raigō (Rumble and Flash): 3 multi-axis tilted 360° lightning Ukiyo-e wheels forming a crisp dome
+      const rad = 6.4;
+      const domeConfigs: Array<{ pitch: number; roll: number; yOff: number; spin: number }> = [
+        { pitch: 0.08, roll: 0.14, yOff: 0.85, spin: 7.0 },
+        { pitch: 0.44, roll: 0.62, yOff: 1.35, spin: -6.4 },
+        { pitch: -0.44, roll: -0.62, yOff: 1.5, spin: 6.2 },
+      ];
+      for (let r = 0; r < domeConfigs.length; r++) {
+        const cfg = domeConfigs[r];
+        ukiyoeSlashPool.emitCustomArc(
+          {
+            x: ox,
+            y: origin.y + cfg.yOff,
+            z: oz,
+            yaw: yaw + r * 2.09,
+            pitch: cfg.pitch,
+            roll: cfg.roll,
+            sweepDir: r % 2 === 0 ? 1 : -1,
+            startScale: 1.18,
+            endScale: 2.75,
+            duration: 0.58,
+            spinRate: cfg.spin,
+            variant: 'wheel',
+          },
+          uq
+        );
+        spawnRing(ox, origin.y + 0.28 + r * 0.65, oz, 0.6, rad - r * 0.45, 0.46, r % 2 === 0 ? 0xfde047 : 0x7dd3fc);
       }
-      // Dragon head crest horns at tip
-      const hx = ox + forwardDir.x * len;
-      const hy = oy + 0.25;
-      const hz = oz + forwardDir.z * len;
-      spawnThickZigZagBolt(hx, hy, hz, hx - forwardDir.x * 1.4 + rightDir.x * 1.35, hy + 1.45, hz - forwardDir.z * 1.4 + rightDir.z * 1.35, 3, 0.18, 0.45, 0.5, 0xfde047);
-      spawnThickZigZagBolt(hx, hy, hz, hx - forwardDir.x * 1.4 - rightDir.x * 1.35, hy + 1.45, hz - forwardDir.z * 1.4 - rightDir.z * 1.35, 3, 0.18, 0.45, 0.5, 0xfde047);
-      spawnCrescentSlash(ox + forwardDir.x * 4.5, oy + 0.15, oz + forwardDir.z * 4.5, fwdYaw, 0.05, 0.12, 2.4, 6.2, 0.48, 8.8, 0xfef08a);
-      spawnCrescentSlash(ox + forwardDir.x * 7.5, oy + 0.25, oz + forwardDir.z * 7.5, fwdYaw + 0.5, -0.05, -0.14, 2.2, 5.8, 0.48, -7.8, 0x38bdf8);
-      spawnRing(ox + forwardDir.x * 2.5, oy, oz + forwardDir.z * 2.5, 0.5, 4.6, 0.46, 0xfde047);
-      spawnRing(ox + forwardDir.x * 7.5, oy, oz + forwardDir.z * 7.5, 0.5, 5.5, 0.5, 0x38bdf8);
-      spawnRadialSparks(ox + forwardDir.x * 5.0, oy, oz + forwardDir.z * 5.0, Math.round(baseSparks * 1.4), 3.2, 3.6);
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        const px = ox + Math.cos(a) * rad;
+        const pz = oz + Math.sin(a) * rad;
+        spawnBoltBetween(ox, oy + 3.4, oz, px, origin.y + 0.2, pz, 0.56, 0.44, 0.34);
+      }
+      ukiyoeSlashPool.emitImpactStarburst(_thunderStarPos.set(ox, oy + 0.5, oz), 1.6, uq);
+      spawnRadialSparks(ox, origin.y + 0.6, oz, Math.round(baseSparks * 1.2), rad * 0.7, 3.2);
+    } else if (formIndex === 7) {
+      // 7th Form — Honoikazuchi no Kami (Flaming Thunder God): Sculptural 3D Golden-Blue Lightning Dragon + blazing supersonic flash!
+      const len = 11.4;
+      thunderDragonSculpt.spawnDragon(origin, forwardDir, rightDir, {
+        mode: 'spiral_forward',
+        length: len,
+        radiusAmp: 1.55,
+        scale: 1.18,
+        duration: 1.05,
+        quality: uq,
+      });
+      ukiyoeSlashPool.emitCustomArc(
+        {
+          x: ox + forwardDir.x * 2.1,
+          y: oy + 0.14,
+          z: oz + forwardDir.z * 2.1,
+          yaw,
+          pitch: 0.04,
+          roll: -0.1,
+          sweepDir: -1,
+          startScale: 1.15,
+          endScale: 2.95,
+          duration: 0.54,
+          spinRate: -2.6,
+          vx: forwardDir.x * 11.5,
+          vz: forwardDir.z * 11.5,
+          variant: 'primary',
+        },
+        uq
+      );
+      ukiyoeSlashPool.emitCustomArc(
+        {
+          x: ox + forwardDir.x * 4.2,
+          y: oy + 0.24,
+          z: oz + forwardDir.z * 4.2,
+          yaw: yaw + 0.22,
+          pitch: -0.06,
+          roll: 0.18,
+          sweepDir: 1,
+          startScale: 1.02,
+          endScale: 2.65,
+          duration: 0.56,
+          spinRate: 3.4,
+          vx: forwardDir.x * 12.2,
+          vz: forwardDir.z * 12.2,
+          variant: 'accent',
+        },
+        uq
+      );
+      spawnThickZigZagBolt(ox, oy + 0.15, oz, ox + forwardDir.x * len, oy + 0.2, oz + forwardDir.z * len, 6, 0.3, 0.52, 0.44, 0xfde047);
+      spawnThickZigZagBolt(ox + rightDir.x * 0.45, oy - 0.1, oz + rightDir.z * 0.45, ox + forwardDir.x * len - rightDir.x * 0.45, oy + 0.35, oz + forwardDir.z * len - rightDir.z * 0.45, 6, 0.32, 0.44, 0.44, 0x7dd3fc);
+      spawnRing(ox + forwardDir.x * 2.0, oy, oz + forwardDir.z * 2.0, 0.5, 4.8, 0.46, 0xfde047);
+      spawnRing(ox + forwardDir.x * 7.2, oy, oz + forwardDir.z * 7.2, 0.5, 5.6, 0.5, 0x7dd3fc);
+      ukiyoeSlashPool.emitImpactStarburst(_thunderStarPos.set(ox + forwardDir.x * 4.6, oy + 0.2, oz + forwardDir.z * 4.6), 1.85, uq);
+      spawnRadialSparks(ox + forwardDir.x * 5.0, oy, oz + forwardDir.z * 5.0, Math.round(baseSparks * 1.3), 3.0, 3.4);
     } else if (formIndex === 8) {
-      // 8th Form: Hekireki Issen Rokuren (6 chained zig-zag ricochet thunder strikes + crescent cuts at each turn)
+      // 8th Form — Hekireki Issen: Rokuren (Sixfold): 6 razor-sharp angular zigzag dash Ukiyo-e cuts + 6 vertex bolts
       let prevX = ox;
       let prevY = oy;
       let prevZ = oz;
       for (let z = 1; z <= 6; z++) {
-        const side = z % 2 === 0 ? 1 : -1;
-        const nx = ox + forwardDir.x * (z * 1.5) + rightDir.x * side * 2.45;
-        const ny = oy + (z % 2 === 0 ? 0.35 : -0.1);
-        const nz = oz + forwardDir.z * (z * 1.5) + rightDir.z * side * 2.45;
-        spawnBoltBetween(prevX, prevY, prevZ, nx, ny, nz, 0.58, 0.56, 0.25);
-        spawnThickZigZagBolt(prevX, prevY + 0.2, prevZ, nx, ny + 0.2, nz, 3, 0.22, 0.45, 0.45, z % 2 === 0 ? 0xfde047 : 0x38bdf8);
-        spawnCrescentSlash(
-          (prevX + nx) * 0.5,
-          (prevY + ny) * 0.5,
-          (prevZ + nz) * 0.5,
-          fwdYaw + side * 0.55,
-          side * 0.14,
-          side * 0.22,
-          1.3,
-          2.9,
-          0.36,
-          side * 6.5,
-          z % 2 === 0 ? 0xfef08a : 0x7dd3fc
+        const side: 1 | -1 = z % 2 === 0 ? 1 : -1;
+        const nx = ox + forwardDir.x * (z * 1.48) + rightDir.x * side * 2.35;
+        const ny = oy + (z % 2 === 0 ? 0.32 : -0.08);
+        const nz = oz + forwardDir.z * (z * 1.48) + rightDir.z * side * 2.35;
+        spawnBoltBetween(prevX, prevY, prevZ, nx, ny, nz, 0.52, 0.52, 0.22);
+        ukiyoeSlashPool.emitCustomArc(
+          {
+            x: (prevX + nx) * 0.5,
+            y: (prevY + ny) * 0.5,
+            z: (prevZ + nz) * 0.5,
+            yaw: yaw + side * 0.58,
+            pitch: side * 0.1,
+            roll: side * 0.3,
+            sweepDir: side,
+            startScale: 0.72,
+            endScale: 1.78,
+            duration: 0.34 + z * 0.03,
+            spinRate: side * 3.8,
+            variant: z % 2 === 0 ? 'primary' : 'accent',
+          },
+          uq
         );
+        if (z === 2 || z === 4 || z === 6) {
+          ukiyoeSlashPool.emitImpactStarburst(_thunderStarPos.set(nx, ny, nz), 1.05, uq);
+        }
         prevX = nx;
         prevY = ny;
         prevZ = nz;
       }
-      spawnRing(prevX, origin.y + 0.25, prevZ, 0.4, 4.8, 0.48, 0xfde047);
-      spawnRadialSparks(ox + forwardDir.x * 4.5, oy, oz + forwardDir.z * 4.5, Math.round(baseSparks * 1.3), 3.5, 2.8);
+      spawnRing(prevX, origin.y + 0.25, prevZ, 0.4, 4.9, 0.46, 0xfde047);
+      spawnRadialSparks(ox + forwardDir.x * 4.5, oy, oz + forwardDir.z * 4.5, Math.round(baseSparks * 1.2), 3.2, 2.6);
+    } else if (formIndex === 9) {
+      // 9th Form — Hekireki Issen: Shinsoku (Godspeed): colossal elongated twin horizontal flash arcs + sonic rings
+      const len = 12.2;
+      ukiyoeSlashPool.emitCustomArc(
+        {
+          x: ox + forwardDir.x * 2.2,
+          y: oy + 0.1,
+          z: oz + forwardDir.z * 2.2,
+          yaw,
+          pitch: 0.03,
+          roll: -0.06,
+          sweepDir: -1,
+          startScale: 1.22,
+          endScale: 3.15,
+          duration: 0.44,
+          spinRate: -2.8,
+          vx: forwardDir.x * 15.2,
+          vz: forwardDir.z * 15.2,
+          variant: 'primary',
+        },
+        uq
+      );
+      ukiyoeSlashPool.emitCustomArc(
+        {
+          x: ox + forwardDir.x * 4.4,
+          y: oy + 0.22,
+          z: oz + forwardDir.z * 4.4,
+          yaw: yaw + 0.18,
+          pitch: -0.04,
+          roll: 0.12,
+          sweepDir: 1,
+          startScale: 1.05,
+          endScale: 2.75,
+          duration: 0.46,
+          spinRate: 3.2,
+          vx: forwardDir.x * 16.5,
+          vz: forwardDir.z * 16.5,
+          variant: 'accent',
+        },
+        uq
+      );
+      spawnRing(ox, origin.y + 0.22, oz, 0.55, 6.0, 0.4, 0xfde047);
+      spawnRing(ox + forwardDir.x * (len * 0.55), origin.y + 0.28, oz + forwardDir.z * (len * 0.55), 0.45, 5.2, 0.42, 0x7dd3fc);
+      for (let i = 0; i < 4; i++) {
+        const spread = (i - 1.5) * 0.62;
+        spawnBoltBetween(
+          ox + rightDir.x * spread * 0.5,
+          oy + (i % 2 === 0 ? 0.2 : -0.15),
+          oz + rightDir.z * spread * 0.5,
+          ox + forwardDir.x * len + rightDir.x * spread * 1.15,
+          oy + (i % 2 === 0 ? 0.15 : -0.1),
+          oz + forwardDir.z * len + rightDir.z * spread * 1.15,
+          0.68,
+          0.38,
+          0.22
+        );
+      }
+      spawnThickZigZagBolt(ox, oy + 0.08, oz, ox + forwardDir.x * len, oy + 0.12, oz + forwardDir.z * len, 5, 0.24, 0.48, 0.36, 0x7dd3fc);
+      ukiyoeSlashPool.emitImpactStarburst(_thunderStarPos.set(ox + forwardDir.x * 4.2, oy + 0.16, oz + forwardDir.z * 4.2), 1.85, uq);
+      spawnRadialSparks(ox + forwardDir.x * 5.2, origin.y + 0.5, oz + forwardDir.z * 5.2, Math.round(baseSparks * 1.25), 2.6, 2.8);
     } else {
-      // 10th Form: Raikō Tenrai (Heavenly Judgment — sky-to-ground colossal lightning pillars + overhead crescent slam)
+      // 10th Form ULTIMATE — Raikō Tenrai (Heavenly Judgment): Sky-diving 3D Sculptural Lightning Dragon + Judgment Pillars!
       const cx = ox + forwardDir.x * 3.8;
       const cz = oz + forwardDir.z * 3.8;
-      spawnCrescentSlash(cx, oy + 0.45, cz, fwdYaw, Math.PI * 0.46, 0.0, 2.4, 6.8, 0.52, 5.5, 0xfef08a);
-      spawnCrescentSlash(cx, oy + 0.45, cz, fwdYaw + Math.PI * 0.5, -Math.PI * 0.46, 0.0, 2.2, 6.2, 0.52, -5.5, 0x38bdf8);
-      spawnRing(cx, origin.y + 0.25, cz, 0.8, 8.6, 0.6, 0xfde047);
-      spawnRing(cx, origin.y + 0.5, cz, 0.5, 7.0, 0.56, 0x38bdf8);
-      spawnBoltBetween(cx, origin.y + 22, cz, cx, origin.y + 0.1, cz, 1.15, 0.64, 0);
-      spawnThickZigZagBolt(cx + 0.2, origin.y + 22, cz - 0.2, cx, origin.y + 0.1, cz, 8, 0.45, 0.72, 0.56, 0xfde047);
-      spawnThickZigZagBolt(cx - 0.3, origin.y + 22, cz + 0.3, cx, origin.y + 0.1, cz, 8, 0.45, 0.62, 0.56, 0x38bdf8);
-      for (let i = 0; i < 8; i++) {
-        const ang = (i / 8) * Math.PI * 2;
-        const rad = 2.6 + (i % 2) * 2.8;
+      thunderDragonSculpt.spawnDragon(origin, forwardDir, rightDir, {
+        mode: 'sky_dive',
+        length: 11.8,
+        radiusAmp: 1.85,
+        scale: 1.28,
+        duration: 1.48,
+        quality: uq,
+      });
+      ukiyoeSlashPool.emitCustomArc(
+        {
+          x: cx,
+          y: oy + 0.55,
+          z: cz,
+          yaw,
+          pitch: 0.08,
+          roll: -1.48,
+          sweepDir: -1,
+          startScale: 1.35,
+          endScale: 3.35,
+          duration: 0.68,
+          spinRate: -3.2,
+          vy: -1.8,
+          variant: 'primary',
+        },
+        uq
+      );
+      ukiyoeSlashPool.emitCustomArc(
+        {
+          x: cx,
+          y: origin.y + 0.65,
+          z: cz,
+          yaw: yaw + 0.4,
+          pitch: 0.05,
+          roll: 0.08,
+          sweepDir: 1,
+          startScale: 1.25,
+          endScale: 3.45,
+          duration: 0.72,
+          spinRate: 6.6,
+          variant: 'wheel',
+        },
+        uq
+      );
+      spawnRing(cx, origin.y + 0.25, cz, 0.85, 8.8, 0.62, 0xfde047);
+      spawnRing(cx, origin.y + 0.52, cz, 0.55, 7.2, 0.58, 0x7dd3fc);
+      spawnBoltBetween(cx, origin.y + 22, cz, cx, origin.y + 0.1, cz, 1.1, 0.64, 0);
+      spawnThickZigZagBolt(cx + 0.2, origin.y + 22, cz - 0.2, cx, origin.y + 0.1, cz, 7, 0.42, 0.68, 0.56, 0xfde047);
+      spawnThickZigZagBolt(cx - 0.25, origin.y + 22, cz + 0.25, cx, origin.y + 0.1, cz, 7, 0.42, 0.58, 0.56, 0x7dd3fc);
+      for (let i = 0; i < 4; i++) {
+        const ang = (i / 4) * Math.PI * 2 + Math.PI * 0.25;
+        const rad = 3.6;
         const bx = cx + Math.cos(ang) * rad;
         const bz = cz + Math.sin(ang) * rad;
-        spawnBoltBetween(bx, origin.y + 18, bz, bx, origin.y + 0.1, bz, 0.9, 0.58, 0);
+        spawnBoltBetween(bx, origin.y + 18, bz, bx, origin.y + 0.1, bz, 0.82, 0.56, 0);
       }
-      spawnRadialSparks(cx, origin.y + 0.8, cz, Math.round(baseSparks * 1.55), 5.8, 7.0);
+      ukiyoeSlashPool.emitImpactStarburst(_thunderStarPos.set(cx, origin.y + 0.9, cz), 2.2, uq);
+      spawnRadialSparks(cx, origin.y + 0.8, cz, Math.round(baseSparks * 1.45), 5.6, 6.8);
     }
 
-    // Signature traditional Sumi-e white zig-zag brush sparks shared across all Thunder Forms
-    const sumiFormCount = q >= 0.75 ? 4 : 2;
+    // Focused calligraphic white Sumi-e sparks (clean, balanced — never cluttered)
+    const sumiFormCount = q >= 0.75 ? 2 : 1;
     for (let sc = 0; sc < sumiFormCount; sc++) {
-      const spread = (sc - (sumiFormCount - 1) * 0.5) * 1.15;
-      const fLen = 2.8 + sc * 0.85;
-      const ax = ox + rightDir.x * spread * 0.55;
-      const ay = oy + (sc % 2) * 0.35;
-      const az = oz + rightDir.z * spread * 0.55;
-      const bx = ox + forwardDir.x * fLen + rightDir.x * spread * 1.3;
-      const by = oy + 0.25 + (sc % 2 === 0 ? 0.3 : -0.2);
-      const bz = oz + forwardDir.z * fLen + rightDir.z * spread * 1.3;
-      spawnSumiEZigZagSpark(ax, ay, az, bx, by, bz, 1.2, 0.3, 0.1);
-      spawnBoltBetween(ax, ay, az, bx, by, bz, 0.58, 0.28, 0.2, 'white_scribble');
+      const spread = (sc - (sumiFormCount - 1) * 0.5) * 1.3;
+      const fLen = 3.1 + sc * 0.9;
+      spawnSumiEZigZagSpark(
+        ox + rightDir.x * spread * 0.5,
+        oy + sc * 0.28,
+        oz + rightDir.z * spread * 0.5,
+        ox + forwardDir.x * fLen + rightDir.x * spread * 1.1,
+        oy + 0.2 + (sc === 0 ? 0.25 : -0.15),
+        oz + forwardDir.z * fLen + rightDir.z * spread * 1.1,
+        1.15,
+        0.28,
+        0.09
+      );
     }
   };
 
@@ -3942,6 +4153,7 @@ export function createThunderCombatVfxSystem(scene: THREE.Scene): ThunderCombatV
     }
 
     ukiyoeSlashPool.update(step);
+    thunderDragonSculpt.update(step);
   };
 
   return {
@@ -3954,6 +4166,7 @@ export function createThunderCombatVfxSystem(scene: THREE.Scene): ThunderCombatV
     dispose: () => {
       scene.remove(root);
       ukiyoeSlashPool.dispose();
+      thunderDragonSculpt.dispose();
       sparkGeo.dispose();
       sparkMat.dispose();
       outlineBoltLayer.geo.dispose();

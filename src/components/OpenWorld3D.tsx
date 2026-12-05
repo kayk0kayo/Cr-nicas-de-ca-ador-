@@ -6370,6 +6370,7 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
 
     let ultimateInvulnTimer = 0;
     let wasUltimateCamActive = false;
+    let wasFormCamFovActive = false;
     let ultimateUiSyncTimer = 0;
 
     const syncSpawnKeeperVisuals = (boundId: number) => {
@@ -11524,6 +11525,8 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
       skillStyle: OnlineSkillStyleKey | null;
       skillForm: number;
       skillProg: number;
+      skillLocalElapsed: number;
+      skillLocalDuration: number;
       guardRecoilTimer: number;
       swingTimer: number;
       swingDuration: number;
@@ -11713,9 +11716,22 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
         existing.partyId = snapshot.partyId;
         existing.inSafeZone = snapshot.inSafeZone;
         existing.knockedOutUntilMs = snapshot.knockedOutUntilMs;
-        existing.skillStyle = snapshot.skillStyle ?? null;
-        existing.skillForm = snapshot.skillForm ?? 0;
-        existing.skillProg = (snapshot.skillProg ?? 0) / 100;
+        const incomingStyle = snapshot.skillStyle ?? null;
+        const incomingForm = snapshot.skillForm ?? 0;
+        const keepLocalSkillSmooth =
+          existing.skillLocalDuration > 0 &&
+          existing.skillLocalElapsed < existing.skillLocalDuration * 0.92 &&
+          (!incomingStyle ||
+            (incomingStyle === existing.skillStyle && incomingForm === existing.skillForm));
+        if (!keepLocalSkillSmooth) {
+          existing.skillStyle = incomingStyle;
+          existing.skillForm = incomingForm;
+          existing.skillProg = (snapshot.skillProg ?? 0) / 100;
+          if (!incomingStyle) {
+            existing.skillLocalElapsed = 0;
+            existing.skillLocalDuration = 0;
+          }
+        }
         existing.interpBuffer.push(
           sampleTime,
           snapshot.x,
@@ -11812,6 +11828,8 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
         skillStyle: snapshot.skillStyle ?? null,
         skillForm: snapshot.skillForm ?? 0,
         skillProg: (snapshot.skillProg ?? 0) / 100,
+        skillLocalElapsed: 0,
+        skillLocalDuration: 0,
         guardRecoilTimer: 0,
         swingTimer: 0,
         swingDuration: 0.48,
@@ -12401,7 +12419,26 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
       }
 
       if (ev.kind === 'breathing_form' && ev.formIndex) {
-        const dur = ev.durationSec ?? 0.9;
+        const dur = Math.max(0.25, ev.durationSec ?? 0.9);
+        if (sourceAvatar) {
+          const styleKey: OnlineSkillStyleKey | null =
+            ev.style === THUNDER_BREATHING_NAME
+              ? 'thunder'
+              : ev.style === FLAME_BREATHING_NAME
+              ? 'flame'
+              : ev.style === WATER_BREATHING_NAME
+              ? 'water'
+              : null;
+          if (styleKey) {
+            sourceAvatar.skillStyle = styleKey;
+            sourceAvatar.skillForm = ev.formIndex;
+            sourceAvatar.skillProg = 0.01;
+            sourceAvatar.skillLocalElapsed = 0;
+            sourceAvatar.skillLocalDuration = dur;
+            sourceAvatar.targetYaw = ev.yaw;
+            sourceAvatar.rig.root.rotation.y = ev.yaw;
+          }
+        }
         if (ev.style === THUNDER_BREATHING_NAME) {
           thunderVfx.triggerThunderFormVfx(
             ev.formIndex,
@@ -12846,9 +12883,21 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
             av.inSafeZone = pdSafeZone;
             av.knockedOutUntilMs = pdKo;
             av.partyId = pdPartyId;
-            av.skillStyle = pd.sks ?? null;
-            av.skillForm = pd.skf ?? 0;
-            av.skillProg = (pd.skp ?? 0) / 100;
+            const deltaStyle = pd.sks ?? null;
+            const deltaForm = pd.skf ?? 0;
+            const keepLocalDeltaSmooth =
+              av.skillLocalDuration > 0 &&
+              av.skillLocalElapsed < av.skillLocalDuration * 0.92 &&
+              (!deltaStyle || (deltaStyle === av.skillStyle && deltaForm === av.skillForm));
+            if (!keepLocalDeltaSmooth) {
+              av.skillStyle = deltaStyle;
+              av.skillForm = deltaForm;
+              av.skillProg = (pd.skp ?? 0) / 100;
+              if (!deltaStyle) {
+                av.skillLocalElapsed = 0;
+                av.skillLocalDuration = 0;
+              }
+            }
 
             av.interpBuffer.push(
               tick.serverTimeMs,
@@ -20749,9 +20798,21 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
         }
       }
 
+      const activeFormProgress = activeThunderSkill
+        ? activeThunderSkill.elapsed / Math.max(0.08, activeThunderSkill.duration)
+        : activeFlameSkill
+        ? activeFlameSkill.elapsed / Math.max(0.08, activeFlameSkill.duration)
+        : activeWaterSkill
+        ? activeWaterSkill.elapsed / Math.max(0.08, activeWaterSkill.duration)
+        : 1;
+      const isBreathingFormLocked =
+        Boolean(activeThunderSkill || activeFlameSkill || activeWaterSkill) &&
+        activeFormProgress < 0.84;
+
       const canFreeMove =
         !isPlayerDead &&
         !isLocalKnockedOut &&
+        !isBreathingFormLocked &&
         (combatAction === 'idle' || combatAction === 'guard' || combatAction === 'guard_recoil');
       const isMoving =
         !isPlayerDead &&
@@ -21477,6 +21538,10 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
         activeThunderProfile = sk.form.animationProfile;
         activeThunderProg = tp;
 
+        if (tp < 0.84) {
+          slayer.root.rotation.y = Math.atan2(sk.dashDirX, sk.dashDirZ);
+        }
+
         // Forward dash / zig-zag / aerial jump physics per form
         const dashStartTp =
           sk.form.animationProfile === 'flash_dash'
@@ -21520,20 +21585,20 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
               break;
             }
           }
-          const newG = worldSurfaceHeightAt(
-            slayer.root.position.x,
-            slayer.root.position.z,
-            slayer.root.position.y
-          );
-          if (sk.form.animationProfile === 'heavenly_judgment') {
-            const leapArc = Math.sin(Math.min(1, tp / 0.72) * Math.PI) * 4.6;
-            slayer.root.position.y = newG + (tp < 0.72 ? leapArc : 0);
-          } else if (sk.form.animationProfile === 'heat_lightning_rise') {
-            const riseArc = Math.sin(Math.min(1, tp / 0.76) * Math.PI) * 3.1;
-            slayer.root.position.y = newG + (tp < 0.76 ? riseArc : 0);
-          } else {
-            slayer.root.position.y = newG;
-          }
+        }
+        const newThunderG = worldSurfaceHeightAt(
+          slayer.root.position.x,
+          slayer.root.position.z,
+          slayer.root.position.y
+        );
+        if (sk.form.animationProfile === 'heavenly_judgment') {
+          const leapArc = tp >= 0.12 && tp < 0.74 ? Math.sin(((tp - 0.12) / 0.62) * Math.PI) * 4.6 : 0;
+          slayer.root.position.y = newThunderG + leapArc;
+        } else if (sk.form.animationProfile === 'heat_lightning_rise') {
+          const riseArc = tp >= 0.12 && tp < 0.78 ? Math.sin(((tp - 0.12) / 0.66) * Math.PI) * 3.1 : 0;
+          slayer.root.position.y = newThunderG + riseArc;
+        } else if (sk.form.dashDistance > 0.2 && tp >= dashStartTp && tp <= dashEndTp) {
+          slayer.root.position.y = newThunderG;
         }
 
         // Timed multi-hit Thunder strike waves against Onis & Mountain Dummy
@@ -21624,6 +21689,14 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
                 oni.stateDuration = oni.stateTimer;
               }
             }
+          }
+          if (thunderWaveImpactOni) {
+            const formStop = sk.form.isUltimate ? 0.068 : hitCount > 3 ? 0.028 : 0.044;
+            hitstopTimer = Math.max(hitstopTimer, formStop);
+            cameraTrauma = Math.min(
+              1,
+              cameraTrauma + (sk.form.isUltimate ? 0.2 : hitCount > 3 ? 0.1 : 0.14)
+            );
           }
           if (isOnlineMode && onlineClient && thunderWaveImpactOni) {
             onlineClient.sendVfx({
@@ -21728,6 +21801,10 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
           );
         }
 
+        if (ftp < 0.84) {
+          slayer.root.rotation.y = Math.atan2(fsk.dashDirX, fsk.dashDirZ);
+        }
+
         const dashStartTp =
           fsk.form.animationProfile === 'unknowing_fire_dash'
             ? 0.2
@@ -21769,23 +21846,26 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
               break;
             }
           }
-          const newG = worldSurfaceHeightAt(
-            slayer.root.position.x,
-            slayer.root.position.z,
-            slayer.root.position.y
-          );
-          if (fsk.form.animationProfile === 'rising_scorching_sun') {
-            const riseArc = Math.sin(Math.min(1, ftp / 0.78) * Math.PI) * 3.0;
-            slayer.root.position.y = newG + (ftp < 0.78 ? riseArc : 0);
-          } else if (fsk.form.animationProfile === 'hellfire_tempest') {
-            const leapArc = Math.sin(Math.min(1, ftp / 0.76) * Math.PI) * 4.4;
-            slayer.root.position.y = newG + (ftp < 0.76 ? leapArc : 0);
-          } else if (fsk.form.animationProfile === 'rengoku_purgatory') {
-            const dragArc = ftp >= 0.3 && ftp <= 0.78 ? Math.sin(((ftp - 0.3) / 0.48) * Math.PI) * 1.45 : 0;
-            slayer.root.position.y = newG + dragArc;
-          } else {
-            slayer.root.position.y = newG;
-          }
+        }
+        const newFlameG = worldSurfaceHeightAt(
+          slayer.root.position.x,
+          slayer.root.position.z,
+          slayer.root.position.y
+        );
+        if (fsk.form.animationProfile === 'rising_scorching_sun') {
+          const riseArc = ftp >= 0.14 && ftp < 0.78 ? Math.sin(((ftp - 0.14) / 0.64) * Math.PI) * 3.0 : 0;
+          slayer.root.position.y = newFlameG + riseArc;
+        } else if (fsk.form.animationProfile === 'blazing_universe') {
+          const hopArc = ftp >= 0.18 && ftp < 0.68 ? Math.sin(((ftp - 0.18) / 0.5) * Math.PI) * 1.15 : 0;
+          slayer.root.position.y = newFlameG + hopArc;
+        } else if (fsk.form.animationProfile === 'hellfire_tempest') {
+          const leapArc = ftp >= 0.12 && ftp < 0.78 ? Math.sin(((ftp - 0.12) / 0.66) * Math.PI) * 4.4 : 0;
+          slayer.root.position.y = newFlameG + leapArc;
+        } else if (fsk.form.animationProfile === 'rengoku_purgatory') {
+          const dragArc = ftp >= 0.3 && ftp <= 0.8 ? Math.sin(((ftp - 0.3) / 0.5) * Math.PI) * 1.45 : 0;
+          slayer.root.position.y = newFlameG + dragArc;
+        } else if (fsk.form.dashDistance > 0.2 && ftp >= dashStartTp && ftp <= dashEndTp) {
+          slayer.root.position.y = newFlameG;
         }
 
         const fHitCount = Math.max(1, fsk.form.hitCount);
@@ -21879,6 +21959,14 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
                 oni.stateDuration = oni.stateTimer;
               }
             }
+          }
+          if (flameWaveImpactOni) {
+            const formStop = fsk.form.isUltimate ? 0.068 : fHitCount > 3 ? 0.028 : 0.044;
+            hitstopTimer = Math.max(hitstopTimer, formStop);
+            cameraTrauma = Math.min(
+              1,
+              cameraTrauma + (fsk.form.isUltimate ? 0.2 : fHitCount > 3 ? 0.1 : 0.14)
+            );
           }
           if (isOnlineMode && onlineClient && flameWaveImpactOni) {
             onlineClient.sendVfx({
@@ -21979,6 +22067,10 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
           );
         }
 
+        if (wtp < 0.84) {
+          slayer.root.rotation.y = Math.atan2(wsk.dashDirX, wsk.dashDirZ);
+        }
+
         const dashStartTp = wsk.form.isUltimate ? 0.26 : 0.16;
         const dashEndTp = wsk.form.isUltimate ? 0.84 : 0.8;
         if (wsk.form.dashDistance > 0.2 && wtp >= dashStartTp && wtp <= dashEndTp) {
@@ -21988,11 +22080,14 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
           let vz = wsk.dashDirZ * speedMag;
           if (
             wsk.form.animationProfile === 'flowing_dance' ||
+            wsk.form.animationProfile === 'splashing_water_flow' ||
             wsk.form.animationProfile === 'constant_flux_dragon'
           ) {
-            const zigSign = Math.sin(wtp * Math.PI * 4) >= 0 ? 1 : -1;
-            vx += wsk.rightX * zigSign * speedMag * 0.42;
-            vz += wsk.rightZ * zigSign * speedMag * 0.42;
+            const zigFreq = wsk.form.animationProfile === 'splashing_water_flow' ? 6 : 4;
+            const zigAmp = wsk.form.animationProfile === 'splashing_water_flow' ? 0.52 : 0.42;
+            const zigSign = Math.sin(wtp * Math.PI * zigFreq) >= 0 ? 1 : -1;
+            vx += wsk.rightX * zigSign * speedMag * zigAmp;
+            vz += wsk.rightZ * zigSign * speedMag * zigAmp;
           }
           const stepX = vx * dt;
           const stepZ = vz * dt;
@@ -22015,20 +22110,23 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
               break;
             }
           }
-          const newG = worldSurfaceHeightAt(
-            slayer.root.position.x,
-            slayer.root.position.z,
-            slayer.root.position.y
-          );
-          if (wsk.form.animationProfile === 'waterfall_basin') {
-            const leapArc = Math.sin(Math.min(1, wtp / 0.76) * Math.PI) * 4.2;
-            slayer.root.position.y = newG + (wtp < 0.76 ? leapArc : 0);
-          } else if (wsk.form.animationProfile === 'water_wheel') {
-            const wheelArc = Math.sin(Math.min(1, wtp / 0.78) * Math.PI) * 2.4;
-            slayer.root.position.y = newG + (wtp < 0.78 ? wheelArc : 0);
-          } else {
-            slayer.root.position.y = newG;
-          }
+        }
+        const newWaterG = worldSurfaceHeightAt(
+          slayer.root.position.x,
+          slayer.root.position.z,
+          slayer.root.position.y
+        );
+        if (wsk.form.animationProfile === 'waterfall_basin') {
+          const leapArc = wtp >= 0.12 && wtp < 0.78 ? Math.sin(((wtp - 0.12) / 0.66) * Math.PI) * 4.2 : 0;
+          slayer.root.position.y = newWaterG + leapArc;
+        } else if (wsk.form.animationProfile === 'water_wheel') {
+          const wheelArc = wtp >= 0.12 && wtp < 0.8 ? Math.sin(((wtp - 0.12) / 0.68) * Math.PI) * 2.4 : 0;
+          slayer.root.position.y = newWaterG + wheelArc;
+        } else if (wsk.form.animationProfile === 'whirlpool') {
+          const swirlLift = wtp >= 0.16 && wtp < 0.74 ? Math.sin(((wtp - 0.16) / 0.58) * Math.PI) * 0.85 : 0;
+          slayer.root.position.y = newWaterG + swirlLift;
+        } else if (wsk.form.dashDistance > 0.2 && wtp >= dashStartTp && wtp <= dashEndTp) {
+          slayer.root.position.y = newWaterG;
         }
 
         const wHitCount = Math.max(1, wsk.form.hitCount);
@@ -22122,6 +22220,14 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
                 oni.stateDuration = oni.stateTimer;
               }
             }
+          }
+          if (waterWaveImpactOni) {
+            const formStop = wsk.form.isUltimate ? 0.068 : wHitCount > 3 ? 0.028 : 0.044;
+            hitstopTimer = Math.max(hitstopTimer, formStop);
+            cameraTrauma = Math.min(
+              1,
+              cameraTrauma + (wsk.form.isUltimate ? 0.2 : wHitCount > 3 ? 0.1 : 0.14)
+            );
           }
           if (isOnlineMode && onlineClient && waterWaveImpactOni) {
             onlineClient.sendVfx({
@@ -22638,6 +22744,18 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
           if (av.rollTimer > 0) av.rollTimer = Math.max(0, av.rollTimer - dt);
           if (av.guardRecoilTimer > 0) av.guardRecoilTimer = Math.max(0, av.guardRecoilTimer - dt);
           if (av.skidCooldown > 0) av.skidCooldown = Math.max(0, av.skidCooldown - dt);
+          if (av.skillLocalDuration > 0) {
+            av.skillLocalElapsed += dt;
+            if (av.skillLocalElapsed >= av.skillLocalDuration) {
+              av.skillLocalElapsed = 0;
+              av.skillLocalDuration = 0;
+              av.skillStyle = null;
+              av.skillForm = 0;
+              av.skillProg = 0;
+            } else {
+              av.skillProg = Math.min(0.999, av.skillLocalElapsed / av.skillLocalDuration);
+            }
+          }
           if (av.actionState === 'exercise') {
             av.exerciseTimer += dt;
           } else {
@@ -26307,10 +26425,32 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
         camera.position.lerp(_dummyCamDesired, 1 - Math.exp(-4.5 * dt));
         camera.lookAt(midX, baseY + 1.35, midZ);
       } else {
-        if (wasUltimateCamActive) {
-          const bf = stateRef.current.settings.fov || 60;
-          const restFov =
-            camera.aspect < 1 ? Math.min(86, Math.round(bf / Math.max(0.68, camera.aspect * 0.88))) : bf;
+        const bf = stateRef.current.settings.fov || 60;
+        const restFov =
+          camera.aspect < 1 ? Math.min(86, Math.round(bf / Math.max(0.68, camera.aspect * 0.88))) : bf;
+        const activeNonUltForm = activeThunderSkill ?? activeFlameSkill ?? activeWaterSkill;
+        if (activeNonUltForm) {
+          wasFormCamFovActive = true;
+          wasUltimateCamActive = false;
+          const fProg = Math.min(
+            1,
+            activeNonUltForm.elapsed / Math.max(0.1, activeNonUltForm.duration)
+          );
+          const punchBoost = activeNonUltForm.form.dashDistance >= 5 ? 5.2 : 3.8;
+          let targetFormFov = restFov;
+          if (fProg < 0.22) {
+            targetFormFov = restFov - 3.2 * (fProg / 0.22);
+          } else if (fProg < 0.66) {
+            const releaseT = Math.sin(((fProg - 0.22) / 0.44) * Math.PI);
+            targetFormFov = restFov + punchBoost * (0.45 + 0.55 * releaseT);
+          } else {
+            targetFormFov = restFov;
+          }
+          if (Math.abs(camera.fov - targetFormFov) > 0.15) {
+            camera.fov = THREE.MathUtils.damp(camera.fov, targetFormFov, 11.5, dt);
+            camera.updateProjectionMatrix();
+          }
+        } else if (wasUltimateCamActive || wasFormCamFovActive) {
           if (Math.abs(camera.fov - restFov) > 0.2) {
             camera.fov = THREE.MathUtils.damp(camera.fov, restFov, 7.5, dt);
             camera.updateProjectionMatrix();
@@ -26318,6 +26458,7 @@ export const OpenWorld3D: React.FC<OpenWorld3DProps> = ({
             camera.fov = restFov;
             camera.updateProjectionMatrix();
             wasUltimateCamActive = false;
+            wasFormCamFovActive = false;
           }
         }
         if (lockedOni && lockedOni.combatState !== 'dying') {

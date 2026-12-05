@@ -1173,6 +1173,25 @@ const SLASH_FRAGMENT_SHADER = /* glsl */ `
   }
 `;
 
+export interface UkiyoeCustomArcParams {
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  pitch?: number;
+  roll?: number;
+  sweepDir?: 1 | -1;
+  startScale?: number;
+  endScale?: number;
+  duration?: number;
+  spinRate?: number;
+  vx?: number;
+  vy?: number;
+  vz?: number;
+  opacity?: number;
+  variant?: 'primary' | 'accent' | 'wheel';
+}
+
 export interface UkiyoeSlashPool {
   emitBasicSlash: (
     origin: THREE.Vector3,
@@ -1180,6 +1199,10 @@ export interface UkiyoeSlashPool {
     right: THREE.Vector3,
     isHeavy: boolean,
     comboStep: number,
+    quality?: UkiyoeSlashQuality
+  ) => void;
+  emitCustomArc: (
+    params: UkiyoeCustomArcParams,
     quality?: UkiyoeSlashQuality
   ) => void;
   emitImpactStarburst: (
@@ -1206,6 +1229,7 @@ interface SlashRibbonSlot {
   baseYaw: number;
   basePitch: number;
   baseRoll: number;
+  spinAxis: 'y' | 'z';
 }
 
 interface StarburstSlot {
@@ -1226,15 +1250,16 @@ interface StarburstSlot {
 export function createUkiyoeSlashPool(
   parent: THREE.Object3D,
   style: UkiyoeBreathingStyle,
-  maxArcs = 16,
-  maxStarbursts = 12
+  maxArcs = 28,
+  maxStarbursts = 16
 ): UkiyoeSlashPool {
   const ribbonTex = createUkiyoeRibbonTexture(style);
   const starburstTex = createAnimeImpactStarburstTexture(style);
 
-  // Two sculptural 3D ribbon geometries: wide bold primary arc & sleek wider accent wake
+  // Three sculptural 3D ribbon geometries: bold primary arc, sleek wider accent wake, and full 360° wheel/vortex ring
   const primaryGeo = createUkiyoeBrushRibbonGeometry(Math.PI * 1.24, 1.06, 2.38, 0.24, 42);
   const accentGeo = createUkiyoeBrushRibbonGeometry(Math.PI * 1.38, 1.56, 2.52, 0.3, 40);
+  const wheelGeo = createUkiyoeBrushRibbonGeometry(Math.PI * 1.94, 1.18, 2.46, 0.22, 52);
   const starGeo = new THREE.PlaneGeometry(1.75, 1.75);
 
   const leadFlashColor =
@@ -1291,6 +1316,7 @@ export function createUkiyoeSlashPool(
       baseYaw: 0,
       basePitch: 0,
       baseRoll: 0,
+      spinAxis: 'y',
     });
   }
 
@@ -1347,7 +1373,7 @@ export function createUkiyoeSlashPool(
   let starCursor = 0;
 
   const spawnRibbonArc = (
-    useAccentGeo: boolean,
+    variant: 'primary' | 'accent' | 'wheel',
     x: number,
     y: number,
     z: number,
@@ -1364,14 +1390,14 @@ export function createUkiyoeSlashPool(
     vz: number,
     opacity = 1.0
   ) => {
-    // Pick a matching slot geometry parity when available, otherwise advance cursor
-    let slot = arcSlots[arcCursor];
+    const slot = arcSlots[arcCursor];
     arcCursor = (arcCursor + 1) % maxArcs;
-    if (useAccentGeo && slot.mesh.geometry !== accentGeo) {
-      slot.mesh.geometry = accentGeo;
-    } else if (!useAccentGeo && slot.mesh.geometry !== primaryGeo) {
-      slot.mesh.geometry = primaryGeo;
+    const targetGeo =
+      variant === 'wheel' ? wheelGeo : variant === 'accent' ? accentGeo : primaryGeo;
+    if (slot.mesh.geometry !== targetGeo) {
+      slot.mesh.geometry = targetGeo;
     }
+    const isAdditive = variant === 'accent';
 
     slot.active = true;
     slot.age = 0;
@@ -1385,19 +1411,43 @@ export function createUkiyoeSlashPool(
     slot.baseYaw = yaw;
     slot.basePitch = pitch;
     slot.baseRoll = roll;
+    slot.spinAxis = Math.abs(roll) > 1.1 && variant === 'wheel' ? 'z' : 'y';
 
     slot.mat.uniforms.uProgress.value = 0.04;
     slot.mat.uniforms.uFlipU.value = sweepDir < 0 ? 1.0 : 0.0;
     slot.mat.uniforms.uOpacity.value = opacity;
     slot.mat.uniforms.uCrackleSeed.value = Math.random() * 17.0 + 0.5;
-    slot.mat.blending = useAccentGeo ? THREE.AdditiveBlending : THREE.NormalBlending;
-    slot.mesh.renderOrder = useAccentGeo ? 11 : 10;
+    slot.mat.blending = isAdditive ? THREE.AdditiveBlending : THREE.NormalBlending;
+    slot.mesh.renderOrder = isAdditive ? 11 : 10;
 
     slot.mesh.position.set(x, y, z);
     slot.mesh.rotation.order = 'YXZ';
     slot.mesh.rotation.set(pitch, yaw, roll);
     slot.mesh.scale.setScalar(startScale);
     slot.mesh.visible = true;
+  };
+
+  const emitCustomArc: UkiyoeSlashPool['emitCustomArc'] = (params, quality = 'alta') => {
+    if (quality === 'desativado') return;
+    const qScale = quality === 'baixa' ? 0.92 : 1.0;
+    spawnRibbonArc(
+      params.variant ?? 'primary',
+      params.x,
+      params.y,
+      params.z,
+      params.yaw,
+      params.pitch ?? 0,
+      params.roll ?? 0,
+      params.sweepDir ?? 1,
+      (params.startScale ?? 1.0) * qScale,
+      (params.endScale ?? 1.35) * qScale,
+      params.duration ?? 0.44,
+      params.spinRate ?? 2.2,
+      params.vx ?? 0,
+      params.vy ?? 0,
+      params.vz ?? 0,
+      params.opacity ?? 1.0
+    );
   };
 
   const emitBasicSlash: UkiyoeSlashPool['emitBasicSlash'] = (
@@ -1417,7 +1467,7 @@ export function createUkiyoeSlashPool(
 
     // 1. Primary bold Ukiyo-e sumi-e brushstroke ribbon sweeping around the swordsman
     spawnRibbonArc(
-      false,
+      'primary',
       ox,
       oy,
       oz,
@@ -1438,7 +1488,7 @@ export function createUkiyoeSlashPool(
     // 2. Layered outer accent brushstroke ribbon for true 3D Demon Slayer painting depth
     if (quality !== 'baixa') {
       spawnRibbonArc(
-        true,
+        'accent',
         ox + fwd.x * 0.14 + right.x * pose.sweepDir * 0.1,
         oy + (pose.roll > 0 ? -0.08 : 0.08),
         oz + fwd.z * 0.14 + right.z * pose.sweepDir * 0.1,
@@ -1460,7 +1510,7 @@ export function createUkiyoeSlashPool(
     // 3. Combo 4 / Heavy Finisher: unmistakable crossed horizontal shockwave brush arc!
     if (pose.secondaryCrossArc) {
       spawnRibbonArc(
-        false,
+        'primary',
         ox + fwd.x * 0.22,
         origin.y + 1.04,
         oz + fwd.z * 0.22,
@@ -1526,9 +1576,13 @@ export function createUkiyoeSlashPool(
       s.mesh.position.x += s.vx * step;
       s.mesh.position.y += s.vy * step;
       s.mesh.position.z += s.vz * step;
-      s.vx *= 1 - 2.6 * step;
-      s.vz *= 1 - 2.6 * step;
-      s.mesh.rotation.y = s.baseYaw + s.spinRate * easeOut * 0.32;
+      s.vx *= 1 - 2.2 * step;
+      s.vz *= 1 - 2.2 * step;
+      if (s.spinAxis === 'z') {
+        s.mesh.rotation.z = s.baseRoll + s.spinRate * easeOut * 0.65;
+      } else {
+        s.mesh.rotation.y = s.baseYaw + s.spinRate * easeOut * 0.42;
+      }
       s.mesh.scale.setScalar(THREE.MathUtils.lerp(s.startScale, s.endScale, easeOut));
     }
 
@@ -1564,6 +1618,7 @@ export function createUkiyoeSlashPool(
     }
     primaryGeo.dispose();
     accentGeo.dispose();
+    wheelGeo.dispose();
     starGeo.dispose();
     ribbonTex.dispose();
     starburstTex.dispose();
@@ -1571,6 +1626,7 @@ export function createUkiyoeSlashPool(
 
   return {
     emitBasicSlash,
+    emitCustomArc,
     emitImpactStarburst,
     update,
     dispose,

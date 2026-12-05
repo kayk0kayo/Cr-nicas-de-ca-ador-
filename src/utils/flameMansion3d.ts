@@ -11,6 +11,7 @@ import {
   createUkiyoeSlashPool,
   type UkiyoeSlashQuality,
 } from './ukiyoeSlashVfx';
+import { createBreathingSculptVfxPool } from './breathingFormSculptVfx';
 
 export const FLAME_MANSION_ID = 7;
 export const FLAME_MANSION_CENTER: Vec2XZ = { x: -1500, z: 0 }; // 1,500m (1.5 km) straight West of Village 1
@@ -1045,7 +1046,9 @@ export function createFlameCombatVfxSystem(scene: THREE.Scene): FlameCombatVfxSy
   root.name = 'FlameCombatVfxRoot';
   scene.add(root);
 
-  const ukiyoeSlashPool = createUkiyoeSlashPool(root, 'flame', 16, 12);
+  const ukiyoeSlashPool = createUkiyoeSlashPool(root, 'flame', 30, 16);
+  const flameSculptPool = createBreathingSculptVfxPool(root, 'purgatory_dragon', 2);
+  const _flameStarPos = new THREE.Vector3();
 
   const crescentTex = createFlameCrescentTexture();
   const crescentGeo = new THREE.PlaneGeometry(3.35, 3.35);
@@ -1734,144 +1737,394 @@ export function createFlameCombatVfxSystem(scene: THREE.Scene): FlameCombatVfxSy
     quality = 'alta'
   ) => {
     const yaw = Math.atan2(fwd.x, fwd.z);
-    const ribbonYaw = yaw + Math.PI * 0.5;
     const mult = quality === 'baixa' ? 0.55 : 1.0;
+    const uq: UkiyoeSlashQuality =
+      quality === 'baixa' ? 'baixa' : quality === 'media' ? 'media' : 'alta';
 
     if (formIndex === 1) {
-      // 1st Form Shiranui: blazing horizontal forward slash + incandescent flame ribbon & plumes
-      spawnCrescent(origin.x + fwd.x * 2.4, origin.y + 1.15, origin.z + fwd.z * 2.4, yaw, 0.08, 0, 1.15, 2.75, 0.5, 9.0, 0xffffff, fwd.x * 8.5, fwd.z * 8.5);
-      spawnDodgeTrailRibbon(origin.x + fwd.x * 2.5, origin.y + 1.08, origin.z + fwd.z * 2.5, ribbonYaw, 0.12, 1.0, 2.15, 0.9, 1.45, 0.48, 0.35, 0xffffff, fwd.x * 8.0, fwd.z * 8.0);
-      spawnRing(origin.x + fwd.x * 1.2, origin.y + 0.5, origin.z + fwd.z * 1.2, 0.5, 3.6, 0.44, 0xf97316, 0, 0, 0.7, 4.2);
-      for (let i = -1; i <= 1; i++) {
-        spawnDodgePlume(origin.x + fwd.x * 2.1 + right.x * i * 1.0, origin.y + 0.1, origin.z + fwd.z * 2.1 + right.z * i * 1.0, yaw + i * 0.45, 0.16, 0.62, 1.5, 0.44, fwd.x * 4.5 + right.x * i * 1.2, 1.65, fwd.z * 4.5 + right.z * i * 1.2);
-      }
+      // 1st Form — Shiranui (Unknowing Fire): blazing supersonic horizontal decapitation arc
+      ukiyoeSlashPool.emitCustomArc(
+        {
+          x: origin.x + fwd.x * 1.15,
+          y: origin.y + 1.12,
+          z: origin.z + fwd.z * 1.15,
+          yaw,
+          pitch: 0.04,
+          roll: -0.1,
+          sweepDir: -1,
+          startScale: 0.92,
+          endScale: 2.35,
+          duration: 0.44,
+          spinRate: -2.4,
+          vx: fwd.x * 9.5,
+          vz: fwd.z * 9.5,
+          variant: 'primary',
+        },
+        uq
+      );
+      ukiyoeSlashPool.emitCustomArc(
+        {
+          x: origin.x + fwd.x * 1.65,
+          y: origin.y + 1.24,
+          z: origin.z + fwd.z * 1.65,
+          yaw: yaw + 0.14,
+          pitch: -0.05,
+          roll: 0.12,
+          sweepDir: -1,
+          startScale: 0.8,
+          endScale: 1.98,
+          duration: 0.38,
+          spinRate: -2.9,
+          vx: fwd.x * 10.5,
+          vz: fwd.z * 10.5,
+          variant: 'accent',
+        },
+        uq
+      );
+      spawnRing(origin.x + fwd.x * 0.9, origin.y + 0.4, origin.z + fwd.z * 0.9, 0.5, 4.1, 0.42, 0xf97316, 0, 0, 0.8, 4.6);
+      ukiyoeSlashPool.emitImpactStarburst(
+        _flameStarPos.set(origin.x + fwd.x * 2.6, origin.y + 1.15, origin.z + fwd.z * 2.6),
+        1.15,
+        uq
+      );
     } else if (formIndex === 2) {
-      // 2nd Form Nobori En Ten: soaring vertical ascending solar crescent + blazing pillar plumes
-      spawnCrescent(origin.x + fwd.x * 1.8, origin.y + 1.55, origin.z + fwd.z * 1.8, yaw, Math.PI * 0.46, 0.18, 0.95, 2.65, 0.56, 7.2, 0xfef08a, fwd.x * 3.0, fwd.z * 3.0, 2.5);
-      spawnRing(origin.x + fwd.x * 1.4, origin.y + 0.35, origin.z + fwd.z * 1.4, 0.4, 4.1, 0.54, 0xfacc15, 0, 0, 3.8, 5.2);
-      for (let i = 0; i < 4; i++) {
-        const a = (i / 4) * Math.PI * 2;
-        spawnDodgePlume(origin.x + fwd.x * 1.5 + Math.cos(a) * 0.9, origin.y + 0.25 + i * 0.35, origin.z + fwd.z * 1.5 + Math.sin(a) * 0.9, a, 0.18, 0.68, 1.68, 0.52, Math.cos(a) * 1.2, 3.2, Math.sin(a) * 1.2, 0xfff5d6);
-      }
+      // 2nd Form — Nobori En Ten (Rising Scorching Sun): soaring vertical solar uppercut arc
+      ukiyoeSlashPool.emitCustomArc(
+        {
+          x: origin.x + fwd.x * 1.15,
+          y: origin.y + 1.35,
+          z: origin.z + fwd.z * 1.15,
+          yaw,
+          pitch: -0.12,
+          roll: -1.48,
+          sweepDir: 1,
+          startScale: 0.95,
+          endScale: 2.45,
+          duration: 0.52,
+          spinRate: 3.2,
+          vx: fwd.x * 3.0,
+          vy: 3.1,
+          vz: fwd.z * 3.0,
+          variant: 'primary',
+        },
+        uq
+      );
+      ukiyoeSlashPool.emitCustomArc(
+        {
+          x: origin.x + fwd.x * 1.35,
+          y: origin.y + 1.65,
+          z: origin.z + fwd.z * 1.35,
+          yaw: yaw + 0.08,
+          pitch: 0.06,
+          roll: -1.36,
+          sweepDir: 1,
+          startScale: 0.78,
+          endScale: 2.05,
+          duration: 0.46,
+          spinRate: 3.8,
+          vx: fwd.x * 3.4,
+          vy: 3.8,
+          vz: fwd.z * 3.4,
+          variant: 'accent',
+        },
+        uq
+      );
+      spawnRing(origin.x + fwd.x * 1.2, origin.y + 0.35, origin.z + fwd.z * 1.2, 0.45, 4.4, 0.52, 0xfacc15, 0, 0, 4.2, 5.6);
+      spawnRing(origin.x + fwd.x * 1.3, origin.y + 1.25, origin.z + fwd.z * 1.3, 0.35, 3.2, 0.46, 0xf97316, 0, 0, 4.8, -5.2);
     } else if (formIndex === 3) {
-      // 3rd Form Kien Banshō: crushing downward cleaving blaze wall + ground inferno eruption
-      spawnCrescent(origin.x + fwd.x * 2.2, origin.y + 1.65, origin.z + fwd.z * 2.2, yaw, -Math.PI * 0.46, 0, 1.2, 2.95, 0.58, -8.2, 0xffffff);
-      spawnRing(origin.x + fwd.x * 2.6, origin.y + 0.22, origin.z + fwd.z * 2.6, 0.6, 5.6, 0.58, 0xdc2626, 0, 0, 1.4, 4.0);
-      for (let i = -1; i <= 1; i++) {
-        spawnDodgePlume(origin.x + fwd.x * 2.4 + right.x * i * 1.25, origin.y + 0.12, origin.z + fwd.z * 2.4 + right.z * i * 1.25, yaw, 0.2, 0.85, 2.05, 0.56, right.x * i * 2.4, 2.3, right.z * i * 2.4);
-      }
+      // 3rd Form — Kien Banshō (Blazing Universe): monumental vertical downward cleaving wall of fire
+      ukiyoeSlashPool.emitCustomArc(
+        {
+          x: origin.x + fwd.x * 1.55,
+          y: origin.y + 1.75,
+          z: origin.z + fwd.z * 1.55,
+          yaw,
+          pitch: 0.14,
+          roll: -1.52,
+          sweepDir: -1,
+          startScale: 1.05,
+          endScale: 2.75,
+          duration: 0.54,
+          spinRate: -3.4,
+          vx: fwd.x * 2.8,
+          vy: -1.9,
+          vz: fwd.z * 2.8,
+          variant: 'primary',
+        },
+        uq
+      );
+      ukiyoeSlashPool.emitCustomArc(
+        {
+          x: origin.x + fwd.x * 1.85,
+          y: origin.y + 1.4,
+          z: origin.z + fwd.z * 1.85,
+          yaw,
+          pitch: 0.08,
+          roll: -1.38,
+          sweepDir: -1,
+          startScale: 0.85,
+          endScale: 2.25,
+          duration: 0.46,
+          spinRate: -4.1,
+          vx: fwd.x * 3.6,
+          vy: -1.4,
+          vz: fwd.z * 3.6,
+          variant: 'accent',
+        },
+        uq
+      );
+      spawnRing(origin.x + fwd.x * 2.4, origin.y + 0.22, origin.z + fwd.z * 2.4, 0.6, 5.9, 0.58, 0xdc2626, 0, 0, 1.3, 4.2);
+      spawnRing(origin.x + fwd.x * 2.4, origin.y + 0.4, origin.z + fwd.z * 2.4, 0.4, 4.2, 0.48, 0xfacc15, 0, 0, 2.2, -5.0);
+      ukiyoeSlashPool.emitImpactStarburst(
+        _flameStarPos.set(origin.x + fwd.x * 2.5, origin.y + 0.55, origin.z + fwd.z * 2.5),
+        1.45,
+        uq
+      );
     } else if (formIndex === 4) {
-      // 4th Form Sei En no Uneri: 360° swirling blooming flame shield rings & orbiting plumes
-      for (let r = 0; r < 4; r++) {
-        spawnCrescent(origin.x, origin.y + 0.7 + r * 0.42, origin.z, yaw + r * 1.57, 0.15 * (r - 1.5), 0, 1.22, 2.95, 0.66, 11.5, r % 2 === 0 ? 0xffffff : 0xfef08a);
-        spawnRing(origin.x, origin.y + 0.35 + r * 0.42, origin.z, 0.8, 5.6, 0.62, r % 2 === 0 ? 0xf97316 : 0xfacc15, 0.1 * (r - 1.5), 0, 1.9, 6.0);
-        const a = (r / 4) * Math.PI * 2;
-        spawnDodgePlume(origin.x + Math.cos(a) * 1.75, origin.y + 0.15 + r * 0.2, origin.z + Math.sin(a) * 1.75, a + Math.PI * 0.5, 0.2, 0.72, 1.75, 0.6, -Math.sin(a) * 3.0, 2.1, Math.cos(a) * 3.0);
+      // 4th Form — Sei En no Uneri (Blooming Flame Undulation): 360° swirling defensive flame shield
+      for (let r = 0; r < 3; r++) {
+        ukiyoeSlashPool.emitCustomArc(
+          {
+            x: origin.x,
+            y: origin.y + 0.72 + r * 0.46,
+            z: origin.z,
+            yaw: yaw + r * 2.09,
+            pitch: (r - 1) * 0.14,
+            roll: (r - 1) * 0.18,
+            sweepDir: r % 2 === 0 ? 1 : -1,
+            startScale: 0.92 + r * 0.08,
+            endScale: 2.15 + r * 0.2,
+            duration: 0.62,
+            spinRate: (r % 2 === 0 ? 1 : -1) * 5.8,
+            vy: 0.35 + r * 0.2,
+            variant: 'wheel',
+          },
+          uq
+        );
+        spawnRing(
+          origin.x,
+          origin.y + 0.32 + r * 0.48,
+          origin.z,
+          0.75,
+          5.6 - r * 0.4,
+          0.6,
+          r % 2 === 0 ? 0xf97316 : 0xfacc15,
+          0.08 * (r - 1),
+          0,
+          1.8,
+          (r % 2 === 0 ? 1 : -1) * 6.2
+        );
       }
     } else if (formIndex === 5) {
-      // 5th Form Enko: roaring Flame Tiger triple crescent claw waves + blazing tiger mane plumes & ribbons!
+      // 5th Form — Enko (Flame Tiger): sculptural 3D roaring Flame Tiger + triple claw-slash Ukiyo-e waves!
+      flameSculptPool.spawnFlameTiger?.(origin, fwd, right, {
+        dashLen: 7.4,
+        scale: 1.24,
+        duration: 0.82,
+        quality: uq,
+      });
       for (let t = -1; t <= 1; t++) {
-        spawnCrescent(
-          origin.x + fwd.x * 2.5 + right.x * t * 0.95,
-          origin.y + 1.25 + Math.abs(t) * 0.25,
-          origin.z + fwd.z * 2.5 + right.z * t * 0.95,
-          yaw + t * 0.18,
-          t * 0.48,
-          0,
-          1.1,
-          3.05,
-          0.68,
-          t === 0 ? 8.2 : -7.2,
-          t === 0 ? 0xfef08a : 0xffffff,
-          fwd.x * 7.2,
-          fwd.z * 7.2
-        );
-        spawnDodgeTrailRibbon(
-          origin.x + fwd.x * 2.6 + right.x * t * 0.85,
-          origin.y + 1.18 + (t === 0 ? 0.35 : 0),
-          origin.z + fwd.z * 2.6 + right.z * t * 0.85,
-          ribbonYaw + t * 0.18,
-          t * 0.4,
-          1.05,
-          2.2,
-          0.95,
-          1.6,
-          0.6,
-          0.55,
-          t === 0 ? 0xfff5d6 : 0xffffff,
-          fwd.x * 7.5,
-          fwd.z * 7.5
-        );
-        spawnDodgePlume(
-          origin.x + fwd.x * 2.4 + right.x * t * 1.15,
-          origin.y + 0.25,
-          origin.z + fwd.z * 2.4 + right.z * t * 1.15,
-          yaw + t * 0.3,
-          0.22,
-          0.85,
-          2.05,
-          0.62,
-          fwd.x * 5.5 + right.x * t * 1.4,
-          2.1,
-          fwd.z * 5.5 + right.z * t * 1.4
+        ukiyoeSlashPool.emitCustomArc(
+          {
+            x: origin.x + fwd.x * 1.45 + right.x * t * 0.82,
+            y: origin.y + 1.18 + (t === 0 ? 0.26 : -0.04),
+            z: origin.z + fwd.z * 1.45 + right.z * t * 0.82,
+            yaw: yaw + t * 0.18,
+            pitch: t * 0.1,
+            roll: t * 0.56,
+            sweepDir: t === 0 ? -1 : t > 0 ? 1 : -1,
+            startScale: 0.95,
+            endScale: 2.38,
+            duration: 0.58,
+            spinRate: (t === 0 ? -1 : t) * 2.6,
+            vx: fwd.x * 8.4 + right.x * t * 1.2,
+            vz: fwd.z * 8.4 + right.z * t * 1.2,
+            variant: t === 0 ? 'primary' : 'accent',
+          },
+          uq
         );
       }
-      spawnRing(origin.x + fwd.x * 3.0, origin.y + 0.95, origin.z + fwd.z * 3.0, 0.7, 6.0, 0.68, 0xdc2626, Math.PI * 0.48, yaw, 0.3, 5.0);
+      spawnRing(origin.x + fwd.x * 2.8, origin.y + 1.05, origin.z + fwd.z * 2.8, 0.7, 5.8, 0.64, 0xdc2626, Math.PI * 0.48, yaw, 0.25, 5.4);
+      ukiyoeSlashPool.emitImpactStarburst(
+        _flameStarPos.set(origin.x + fwd.x * 3.1, origin.y + 1.25, origin.z + fwd.z * 3.1),
+        1.5,
+        uq
+      );
     } else if (formIndex === 6) {
-      // 6th Form Shōen no Mai: 5 rapid crisscross ember arcs + dancing plumes
+      // 6th Form — Shōen no Mai (Dancing Ember Flurry): 5 rapid alternating crisscross X-pattern flame ribbons
       for (let c = 0; c < 5; c++) {
-        const s = c % 2 === 0 ? 1 : -1;
-        spawnCrescent(origin.x + fwd.x * (1.5 + c * 0.55), origin.y + 0.9 + (c % 3) * 0.35, origin.z + fwd.z * (1.5 + c * 0.55), yaw + (c - 2) * 0.22, s * 0.55, 0, 0.88, 2.25, 0.64, s * 10.2, 0xffffff);
-        spawnDodgePlume(origin.x + fwd.x * (1.3 + c * 0.55) + right.x * s * 0.75, origin.y + 0.14, origin.z + fwd.z * (1.3 + c * 0.55) + right.z * s * 0.75, yaw + s * 0.4, 0.18, 0.55, 1.38, 0.46, right.x * s * 2.0, 1.8, right.z * s * 2.0);
+        const s: 1 | -1 = c % 2 === 0 ? 1 : -1;
+        ukiyoeSlashPool.emitCustomArc(
+          {
+            x: origin.x + fwd.x * (0.95 + c * 0.52) + right.x * s * 0.32,
+            y: origin.y + 0.92 + (c % 3) * 0.28,
+            z: origin.z + fwd.z * (0.95 + c * 0.52) + right.z * s * 0.32,
+            yaw: yaw + (c - 2) * 0.22,
+            pitch: s * 0.12,
+            roll: s * (0.58 + (c % 2) * 0.18),
+            sweepDir: s,
+            startScale: 0.72,
+            endScale: 1.78,
+            duration: 0.46 + c * 0.04,
+            spinRate: s * 3.6,
+            vx: fwd.x * (3.6 + c * 0.8),
+            vz: fwd.z * (3.6 + c * 0.8),
+            variant: c % 2 === 0 ? 'primary' : 'accent',
+          },
+          uq
+        );
       }
+      spawnRing(origin.x + fwd.x * 1.8, origin.y + 0.4, origin.z + fwd.z * 1.8, 0.5, 4.3, 0.5, 0xf97316, 0, 0, 1.5, 5.8);
     } else if (formIndex === 7) {
-      // 7th Form Kōen Reppa: projected ranged crimson flame crescents & roaring fire ribbons
-      spawnCrescent(origin.x + fwd.x * 2.2, origin.y + 1.15, origin.z + fwd.z * 2.2, yaw, 0.1, 0, 1.28, 3.15, 0.68, 4.2, 0xffffff, fwd.x * 14.5, fwd.z * 14.5);
-      spawnCrescent(origin.x + fwd.x * 3.0, origin.y + 1.35, origin.z + fwd.z * 3.0, yaw, -0.25, 0, 1.08, 2.8, 0.68, -4.2, 0xfef08a, fwd.x * 15.5, fwd.z * 15.5);
-      spawnDodgeTrailRibbon(origin.x + fwd.x * 2.8, origin.y + 1.15, origin.z + fwd.z * 2.8, ribbonYaw, 0.1, 1.15, 2.6, 0.9, 1.55, 0.58, 0.2, 0xffffff, fwd.x * 13.5, fwd.z * 13.5);
+      // 7th Form — Kōen Reppa (Crimson Flame Wave): twin projected high-speed scarlet Ukiyo-e crescents
+      ukiyoeSlashPool.emitCustomArc(
+        {
+          x: origin.x + fwd.x * 1.4,
+          y: origin.y + 1.15,
+          z: origin.z + fwd.z * 1.4,
+          yaw,
+          pitch: 0.06,
+          roll: 0.22,
+          sweepDir: -1,
+          startScale: 1.05,
+          endScale: 2.55,
+          duration: 0.64,
+          spinRate: -1.6,
+          vx: fwd.x * 14.8,
+          vz: fwd.z * 14.8,
+          variant: 'primary',
+        },
+        uq
+      );
+      ukiyoeSlashPool.emitCustomArc(
+        {
+          x: origin.x + fwd.x * 2.1,
+          y: origin.y + 1.38,
+          z: origin.z + fwd.z * 2.1,
+          yaw,
+          pitch: -0.06,
+          roll: -0.28,
+          sweepDir: 1,
+          startScale: 0.9,
+          endScale: 2.28,
+          duration: 0.66,
+          spinRate: 1.8,
+          vx: fwd.x * 16.0,
+          vz: fwd.z * 16.0,
+          variant: 'accent',
+        },
+        uq
+      );
+      spawnRing(origin.x + fwd.x * 1.9, origin.y + 1.15, origin.z + fwd.z * 1.9, 0.5, 4.2, 0.48, 0xdc2626, Math.PI * 0.48, yaw, 0, 5.2);
     } else if (formIndex === 8) {
-      // 8th Form Gōka no Tachi: aerial spin slam inferno cyclone
-      for (let r = 0; r < 5; r++) {
-        spawnRing(origin.x + fwd.x * 2.2, origin.y + 0.2 + r * 0.38, origin.z + fwd.z * 2.2, 0.7, 7.2 - r * 0.65, 0.78, r % 2 === 0 ? 0xdc2626 : 0xfacc15, 0, 0, 2.4, 5.5);
-        const a = (r / 5) * Math.PI * 2;
-        spawnDodgePlume(origin.x + fwd.x * 2.2 + Math.cos(a) * 1.45, origin.y + 0.15, origin.z + fwd.z * 2.2 + Math.sin(a) * 1.45, a, 0.22, 0.85, 2.1, 0.65, Math.cos(a) * 3.6, 2.8, Math.sin(a) * 3.6);
+      // 8th Form — Gōka no Tachi (Hellfire Tempest): aerial corkscrew spin plunging into a scorching inferno cyclone
+      for (let r = 0; r < 3; r++) {
+        ukiyoeSlashPool.emitCustomArc(
+          {
+            x: origin.x + fwd.x * 1.55,
+            y: origin.y + 0.65 + r * 0.72,
+            z: origin.z + fwd.z * 1.55,
+            yaw: yaw + r * 1.9,
+            pitch: 0.1 * (r - 1),
+            roll: (r - 1) * 0.16,
+            sweepDir: r % 2 === 0 ? 1 : -1,
+            startScale: 1.05,
+            endScale: 2.7 - r * 0.22,
+            duration: 0.68,
+            spinRate: (r % 2 === 0 ? 1 : -1) * 6.8,
+            vy: 0.6 + r * 0.45,
+            variant: 'wheel',
+          },
+          uq
+        );
       }
-      spawnCrescent(origin.x + fwd.x * 1.8, origin.y + 1.25, origin.z + fwd.z * 1.8, yaw, 0, 0, 1.45, 3.8, 0.78, 13.8, 0xffffff);
+      ukiyoeSlashPool.emitCustomArc(
+        {
+          x: origin.x + fwd.x * 2.0,
+          y: origin.y + 1.8,
+          z: origin.z + fwd.z * 2.0,
+          yaw,
+          pitch: 0.12,
+          roll: -1.5,
+          sweepDir: -1,
+          startScale: 1.1,
+          endScale: 2.85,
+          duration: 0.62,
+          spinRate: -3.2,
+          vy: -2.2,
+          variant: 'primary',
+        },
+        uq
+      );
+      for (let r = 0; r < 4; r++) {
+        spawnRing(origin.x + fwd.x * 2.0, origin.y + 0.2 + r * 0.42, origin.z + fwd.z * 2.0, 0.7, 7.2 - r * 0.7, 0.74, r % 2 === 0 ? 0xdc2626 : 0xfacc15, 0, 0, 2.3, 5.8);
+      }
+      ukiyoeSlashPool.emitImpactStarburst(
+        _flameStarPos.set(origin.x + fwd.x * 2.2, origin.y + 0.7, origin.z + fwd.z * 2.2),
+        1.75,
+        uq
+      );
     } else {
-      // 9th Form ULTIMATE: RENGOKU — Purgatory Dragon & Solar Vortex (reduced particle clutter for cleaner visibility)
+      // 9th Form ULTIMATE — RENGOKU (Purgatory): Colossal 3D Sculptural Purgatory Dragon & Solar Vortex!
+      flameSculptPool.spawnDragon(origin, fwd, right, {
+        mode: 'spiral_forward',
+        length: 12.2,
+        radiusAmp: 1.85,
+        scale: 1.24,
+        duration: 1.55,
+        quality: uq,
+      });
       for (let r = 0; r < 4; r++) {
         spawnRing(
-          origin.x + fwd.x * (1.3 + r * 1.5),
-          origin.y + 0.25 + r * 0.45,
-          origin.z + fwd.z * (1.3 + r * 1.5),
+          origin.x + fwd.x * (1.2 + r * 1.7),
+          origin.y + 0.28 + r * 0.42,
+          origin.z + fwd.z * (1.2 + r * 1.7),
           0.85,
-          7.4 - r * 0.55,
-          1.0,
+          7.6 - r * 0.5,
+          0.98,
           r % 3 === 0 ? 0xfef08a : r % 2 === 0 ? 0xf97316 : 0xdc2626,
           r * 0.12,
           0,
-          1.6,
-          5.6
+          1.7,
+          5.8
         );
       }
       for (let c = 0; c < 4; c++) {
-        const coilLat = Math.sin(c * 1.35) * 1.28;
-        const cx = origin.x + fwd.x * (1.45 + c * 1.45) + right.x * coilLat;
-        const cy = origin.y + 1.05 + (c % 2) * 0.45;
-        const cz = origin.z + fwd.z * (1.45 + c * 1.45) + right.z * coilLat;
-        spawnCrescent(cx, cy, cz, yaw + c * 0.55, (c % 2 === 0 ? 1 : -1) * 0.4, 0, 1.3, 3.55, 0.98, (c % 2 === 0 ? 1 : -1) * 11.5, c % 2 === 0 ? 0xffffff : 0xfef08a, fwd.x * 7.2, fwd.z * 7.2);
-        spawnDodgeTrailRibbon(cx, cy, cz, ribbonYaw + Math.cos(c) * 0.36, c % 2 === 0 ? 0.32 : -0.32, 1.02, 2.08, 0.88, 1.45, 0.72, 0.58, c % 2 === 0 ? 0xffffff : 0xfff5d6, fwd.x * 7.2, fwd.z * 7.2);
-        if (c < 3) {
-          spawnDodgePlume(cx, cy - 0.5, cz, yaw + c * 0.6, 0.2, 0.75, 1.82, 0.68, fwd.x * 4.6 + right.x * coilLat, 2.2, fwd.z * 4.6 + right.z * coilLat);
-        }
+        const s: 1 | -1 = c % 2 === 0 ? 1 : -1;
+        const coilLat = Math.sin(c * 1.4) * 1.15;
+        ukiyoeSlashPool.emitCustomArc(
+          {
+            x: origin.x + fwd.x * (1.2 + c * 1.55) + right.x * coilLat,
+            y: origin.y + 1.15 + (c % 2) * 0.45,
+            z: origin.z + fwd.z * (1.2 + c * 1.55) + right.z * coilLat,
+            yaw: yaw + c * 0.65,
+            pitch: s * 0.16,
+            roll: s * 0.44,
+            sweepDir: s,
+            startScale: 1.15,
+            endScale: 2.95,
+            duration: 0.82,
+            spinRate: s * 5.2,
+            vx: fwd.x * 7.8,
+            vz: fwd.z * 7.8,
+            variant: c % 2 === 0 ? 'wheel' : 'accent',
+          },
+          uq
+        );
       }
+      ukiyoeSlashPool.emitImpactStarburst(
+        _flameStarPos.set(origin.x + fwd.x * 3.4, origin.y + 1.35, origin.z + fwd.z * 3.4),
+        2.05,
+        uq
+      );
     }
 
+    // Incandescent pure heat embers & swirling cinders (zero fire-icon sprites)
     const isSwirl = formIndex === 4 || formIndex === 8 || formIndex === 9;
-    const emberCount = Math.round((formIndex === 9 ? 62 : 42 + formIndex * 5) * mult);
+    const emberCount = Math.round((formIndex === 9 ? 58 : 34 + formIndex * 4) * mult);
     for (let i = 0; i < emberCount; i++) {
       const a = Math.random() * Math.PI * 2;
-      const dist = Math.random() * (formIndex === 9 ? 3.1 : 2.1);
+      const dist = Math.random() * (formIndex === 9 ? 3.2 : 2.1);
       const spd = (formIndex === 9 ? 4.8 : 3.4) + Math.random() * 6.0;
       spawnEmber(
         origin.x + Math.cos(a) * dist + fwd.x * (formIndex === 9 ? 2.2 : 1.3),
@@ -1880,9 +2133,9 @@ export function createFlameCombatVfxSystem(scene: THREE.Scene): FlameCombatVfxSy
         Math.cos(a) * spd + fwd.x * 3.4,
         2.0 + Math.random() * (formIndex === 9 ? 5.6 : 4.4),
         Math.sin(a) * spd + fwd.z * 3.4,
-        formIndex === 9 ? 1.38 + Math.random() * 0.95 : 1.15 + Math.random() * 0.9,
-        (formIndex === 9 ? 0.68 : 0.46) + Math.random() * 0.48,
-        2.4,
+        formIndex === 9 ? 1.32 + Math.random() * 0.88 : 1.08 + Math.random() * 0.82,
+        (formIndex === 9 ? 0.68 : 0.44) + Math.random() * 0.45,
+        2.6,
         isSwirl ? (i % 2 === 0 ? 5.2 : 3.8) : 0,
         origin.x + fwd.x * 1.6,
         origin.z + fwd.z * 1.6
@@ -1890,7 +2143,7 @@ export function createFlameCombatVfxSystem(scene: THREE.Scene): FlameCombatVfxSy
     }
   };
 
-  // Continuous mid-skill animated Flame VFX trail called throughout every Flame Breathing form!
+  // Continuous mid-skill animated Flame VFX trail (sculptural Ukiyo-e ribbons & clean incandescent embers, zero fire-icon sprites!)
   const emitFlameSkillTrail: FlameCombatVfxSystem['emitFlameSkillTrail'] = (
     formIndex,
     origin,
@@ -1901,62 +2154,166 @@ export function createFlameCombatVfxSystem(scene: THREE.Scene): FlameCombatVfxSy
   ) => {
     const low = quality === 'baixa';
     const yaw = Math.atan2(fwd.x, fwd.z);
-    const ribbonYaw = yaw + Math.PI * 0.5;
     const p = THREE.MathUtils.clamp(progress, 0, 1);
+    const uq: UkiyoeSlashQuality =
+      quality === 'baixa' ? 'baixa' : quality === 'media' ? 'media' : 'alta';
 
     if (formIndex === 2) {
-      // Rising Scorching Sun: ascending solar flame plumes & rising fire ring
-      spawnDodgePlume(origin.x + fwd.x * 1.1, origin.y + 0.3 + p * 1.4, origin.z + fwd.z * 1.1, yaw + p * 4, 0.16, 0.6, 1.5, 0.38, fwd.x * 1.5, 3.6, fwd.z * 1.5, 0xfff5d6);
-      spawnRing(origin.x + fwd.x * 0.9, origin.y + 0.3 + p * 1.8, origin.z + fwd.z * 0.9, 0.5, 3.6, 0.4, 0xfacc15, 0, 0, 3.2, 5.5);
+      // Rising Scorching Sun: ascending solar arc & rising golden ring
+      ukiyoeSlashPool.emitCustomArc(
+        {
+          x: origin.x + fwd.x * 0.85,
+          y: origin.y + 0.75 + p * 1.65,
+          z: origin.z + fwd.z * 0.85,
+          yaw: yaw + p * 0.5,
+          roll: -1.42,
+          sweepDir: 1,
+          startScale: 0.72,
+          endScale: 1.72,
+          duration: 0.34,
+          spinRate: 3.4,
+          vy: 3.2,
+          variant: 'accent',
+        },
+        uq
+      );
+      spawnRing(origin.x + fwd.x * 0.9, origin.y + 0.3 + p * 1.8, origin.z + fwd.z * 0.9, 0.5, 3.6, 0.38, 0xfacc15, 0, 0, 3.2, 5.5);
     } else if (formIndex === 4) {
-      // Blooming Flame Undulation: rotating 360° fire shield plumes & vortex ring
-      const shieldA = p * Math.PI * 9;
-      spawnDodgePlume(origin.x + Math.cos(shieldA) * 1.75, origin.y + 0.18 + Math.sin(p * Math.PI) * 0.6, origin.z + Math.sin(shieldA) * 1.75, shieldA + Math.PI * 0.5, 0.2, 0.68, 1.65, 0.42, -Math.sin(shieldA) * 3.4, 2.2, Math.cos(shieldA) * 3.4);
-      spawnRing(origin.x, origin.y + 0.4 + p * 1.3, origin.z, 0.8, 4.8, 0.42, 0xf97316, 0, 0, 2.0, 6.2);
+      // Blooming Flame Undulation: rotating 360° Ukiyo-e flame wheel
+      ukiyoeSlashPool.emitCustomArc(
+        {
+          x: origin.x,
+          y: origin.y + 0.85 + Math.sin(p * Math.PI) * 0.55,
+          z: origin.z,
+          yaw: yaw + p * Math.PI * 4.2,
+          roll: Math.sin(p * Math.PI * 3) * 0.22,
+          sweepDir: 1,
+          startScale: 0.88,
+          endScale: 2.02,
+          duration: 0.36,
+          spinRate: 6.2,
+          variant: 'wheel',
+        },
+        uq
+      );
+      spawnRing(origin.x, origin.y + 0.4 + p * 1.2, origin.z, 0.8, 4.8, 0.4, 0xf97316, 0, 0, 2.0, 6.2);
     } else if (formIndex === 5) {
-      // Flame Tiger: surging roaring fiery tiger ribbon & claw plumes
+      // Flame Tiger: surging roaring fiery tiger claw-slash trail
       const side = Math.sin(p * Math.PI * 6);
-      spawnDodgeTrailRibbon(origin.x + fwd.x * 1.6 + right.x * side * 0.85, origin.y + 1.05 + Math.abs(side) * 0.3, origin.z + fwd.z * 1.6 + right.z * side * 0.85, ribbonYaw + side * 0.25, side * 0.36, 0.95, 1.95, 0.85, 1.45, 0.4, 0.45, 0xfff5d6, fwd.x * 5.8, fwd.z * 5.8);
-      spawnDodgePlume(origin.x + fwd.x * 1.4 - right.x * side * 0.7, origin.y + 0.2, origin.z + fwd.z * 1.4 - right.z * side * 0.7, yaw, 0.2, 0.65, 1.6, 0.38, fwd.x * 4.0, 2.2, fwd.z * 4.0);
+      ukiyoeSlashPool.emitCustomArc(
+        {
+          x: origin.x + fwd.x * 1.2 + right.x * side * 0.72,
+          y: origin.y + 1.05 + Math.abs(side) * 0.25,
+          z: origin.z + fwd.z * 1.2 + right.z * side * 0.72,
+          yaw: yaw + side * 0.25,
+          roll: side * 0.52,
+          sweepDir: side >= 0 ? 1 : -1,
+          startScale: 0.82,
+          endScale: 1.92,
+          duration: 0.34,
+          spinRate: (side >= 0 ? 1 : -1) * 3.0,
+          vx: fwd.x * 6.2,
+          vz: fwd.z * 6.2,
+          variant: 'accent',
+        },
+        uq
+      );
     } else if (formIndex === 6) {
-      // Dancing Ember Flurry: crisp alternating zigzag outlined fire ribbons
-      const zig = Math.sin(p * Math.PI * 8);
-      spawnDodgeTrailRibbon(origin.x + right.x * zig * 0.95 + fwd.x * 0.8, origin.y + 0.95 + Math.abs(zig) * 0.35, origin.z + right.z * zig * 0.95 + fwd.z * 0.8, ribbonYaw + zig * 0.4, zig * 0.42, 0.82, 1.6, 0.72, 1.22, 0.36, 0.35, 0xffffff, fwd.x * 3.8, fwd.z * 3.8);
+      // Dancing Ember Flurry: crisp alternating crisscross Ukiyo-e fire arcs
+      const s: 1 | -1 = Math.sin(p * Math.PI * 8) >= 0 ? 1 : -1;
+      ukiyoeSlashPool.emitCustomArc(
+        {
+          x: origin.x + fwd.x * 0.9 + right.x * s * 0.55,
+          y: origin.y + 1.0 + (p % 0.3) * 0.8,
+          z: origin.z + fwd.z * 0.9 + right.z * s * 0.55,
+          yaw: yaw + s * 0.32,
+          roll: s * 0.65,
+          sweepDir: s,
+          startScale: 0.68,
+          endScale: 1.58,
+          duration: 0.3,
+          spinRate: s * 4.2,
+          vx: fwd.x * 4.0,
+          vz: fwd.z * 4.0,
+          variant: 'primary',
+        },
+        uq
+      );
     } else if (formIndex === 8) {
-      // Hellfire Tempest: soaring aerial fire tornado -> erupting flame blast
-      const a = p * Math.PI * 10;
-      spawnDodgePlume(origin.x + fwd.x * 1.1 + Math.cos(a) * 1.3, origin.y + 0.2 + (p < 0.55 ? p * 2.2 : 0.1), origin.z + fwd.z * 1.1 + Math.sin(a) * 1.3, a, 0.2, 0.72, 1.78, 0.42, Math.cos(a) * 2.8, 2.8, Math.sin(a) * 2.8);
+      // Hellfire Tempest: aerial corkscrew flame wheel -> ground detonation ring
+      ukiyoeSlashPool.emitCustomArc(
+        {
+          x: origin.x + fwd.x * 1.1,
+          y: origin.y + (p < 0.55 ? 0.9 + p * 2.0 : 0.75),
+          z: origin.z + fwd.z * 1.1,
+          yaw: yaw + p * Math.PI * 5,
+          roll: p < 0.55 ? 0.2 : -1.35,
+          sweepDir: 1,
+          startScale: 0.9,
+          endScale: 2.25,
+          duration: 0.38,
+          spinRate: 6.4,
+          variant: p < 0.55 ? 'wheel' : 'primary',
+        },
+        uq
+      );
       if (p >= 0.52) {
-        spawnRing(origin.x + fwd.x * 1.6, origin.y + 0.18, origin.z + fwd.z * 1.6, 0.65, 6.2, 0.44, 0xdc2626, 0, 0, 2.2, 5.2);
+        spawnRing(origin.x + fwd.x * 1.6, origin.y + 0.18, origin.z + fwd.z * 1.6, 0.65, 6.2, 0.42, 0xdc2626, 0, 0, 2.2, 5.2);
       }
     } else if (formIndex === 9) {
-      // 9th Form ULTIMATE RENGOKU: Sleeker Purgatory Dragon spiral & solar vortex with toned-down particle density
-      const boost = 0.82 + p * 0.65;
-      const dAng = p * Math.PI * 9.5;
-      const coilR = (1.0 + p * 1.05) * Math.sin(Math.min(1, p * 1.35) * Math.PI);
-      const dx = origin.x + fwd.x * 1.4 + Math.cos(dAng) * coilR;
-      const dy = origin.y + 0.95 + Math.sin(dAng * 1.5) * 0.55 + p * 0.45;
-      const dz = origin.z + fwd.z * 1.4 + Math.sin(dAng) * coilR;
-      spawnDodgeTrailRibbon(dx, dy, dz, ribbonYaw + Math.sin(dAng) * 0.46, Math.cos(dAng) * 0.46, 0.88 * boost, 1.78 * boost, 0.78 * boost, 1.35 * boost, 0.42, 0.46, 0xfff5d6, fwd.x * 5.8, fwd.z * 5.8);
-      if (Math.random() < 0.62) {
-        spawnDodgePlume(dx, dy - 0.48, dz, dAng, 0.2, 0.64 * boost, 1.52 * boost, 0.4, fwd.x * 4.0 + Math.cos(dAng) * 1.9, 2.2, fwd.z * 4.0 + Math.sin(dAng) * 1.9);
-      }
-      if (!low && Math.random() < 0.58) {
-        spawnCrescent(origin.x + fwd.x * 1.4, origin.y + 1.05 + p * 0.35, origin.z + fwd.z * 1.4, yaw + dAng, Math.sin(dAng) * 0.4, 0.08, 0.92 * boost, 2.45 * boost, 0.36, 12.5, 0xfef08a, fwd.x * 5.4, fwd.z * 5.4);
-      }
-      if (!low && Math.random() < 0.45) {
-        spawnRing(origin.x + fwd.x * 1.1, origin.y + 0.25 + p * 0.65, origin.z + fwd.z * 1.1, 0.7, 4.9 * boost, 0.42, 0xf97316, 0, 0, 2.1, 5.8);
+      // 9th Form ULTIMATE RENGOKU: Purgatory Dragon blazing spiral ribbons & solar vortex rings
+      const boost = 0.88 + p * 0.58;
+      const dAng = p * Math.PI * 8.5;
+      const coilR = (0.95 + p * 0.95) * Math.sin(Math.min(1, p * 1.35) * Math.PI);
+      const dx = origin.x + fwd.x * 1.5 + Math.cos(dAng) * coilR;
+      const dy = origin.y + 1.05 + Math.sin(dAng * 1.5) * 0.45 + p * 0.35;
+      const dz = origin.z + fwd.z * 1.5 + Math.sin(dAng) * coilR;
+      ukiyoeSlashPool.emitCustomArc(
+        {
+          x: dx,
+          y: dy,
+          z: dz,
+          yaw: yaw + dAng,
+          pitch: Math.cos(dAng) * 0.22,
+          roll: Math.sin(dAng) * 0.45,
+          sweepDir: Math.sin(dAng) >= 0 ? 1 : -1,
+          startScale: 0.85 * boost,
+          endScale: 2.15 * boost,
+          duration: 0.38,
+          spinRate: 5.5,
+          vx: fwd.x * 6.0,
+          vz: fwd.z * 6.0,
+          variant: Math.random() < 0.5 ? 'wheel' : 'accent',
+        },
+        uq
+      );
+      if (!low && Math.random() < 0.5) {
+        spawnRing(origin.x + fwd.x * 1.2, origin.y + 0.25 + p * 0.65, origin.z + fwd.z * 1.2, 0.7, 5.1 * boost, 0.42, 0xf97316, 0, 0, 2.1, 5.8);
       }
     } else {
-      // Forms 1, 3, 7: swept incandescent fire ribbon + rising flame lick
-      spawnDodgeTrailRibbon(origin.x + fwd.x * 1.5, origin.y + 1.02, origin.z + fwd.z * 1.5, ribbonYaw, 0.14, 0.88, 1.75, 0.78, 1.28, 0.36, 0.35, 0xffffff, fwd.x * 5.5, fwd.z * 5.5);
-      if (!low) {
-        spawnDodgePlume(origin.x + fwd.x * 1.1 + right.x * (Math.random() - 0.5) * 0.8, origin.y + 0.12, origin.z + fwd.z * 1.1 + right.z * (Math.random() - 0.5) * 0.8, yaw, 0.18, 0.52, 1.28, 0.34, fwd.x * 2.5, 1.9, fwd.z * 2.5);
-      }
+      // Forms 1, 3, 7: swept incandescent Ukiyo-e fire ribbon wake
+      ukiyoeSlashPool.emitCustomArc(
+        {
+          x: origin.x + fwd.x * 1.15,
+          y: origin.y + 1.05,
+          z: origin.z + fwd.z * 1.15,
+          yaw,
+          roll: formIndex === 3 ? -1.45 : 0.08,
+          sweepDir: -1,
+          startScale: 0.78,
+          endScale: 1.78,
+          duration: 0.32,
+          spinRate: -2.4,
+          vx: fwd.x * 6.4,
+          vz: fwd.z * 6.4,
+          variant: 'accent',
+        },
+        uq
+      );
     }
 
     // Continuous velocity-stretched incandescent embers
-    const eCount = low ? 3 : formIndex === 9 ? 6 : 7;
+    const eCount = low ? 3 : formIndex === 9 ? 6 : 6;
     for (let i = 0; i < eCount; i++) {
       const a = Math.random() * Math.PI * 2;
       const spd = 2.0 + Math.random() * 4.2;
@@ -1969,7 +2326,7 @@ export function createFlameCombatVfxSystem(scene: THREE.Scene): FlameCombatVfxSy
         Math.sin(a) * spd + fwd.z * 2.6,
         0.95 + Math.random() * 0.6,
         0.34 + Math.random() * 0.3,
-        2.4,
+        2.5,
         formIndex === 4 || formIndex === 8 || formIndex === 9 ? 5.0 : 0,
         origin.x,
         origin.z
@@ -2316,6 +2673,7 @@ export function createFlameCombatVfxSystem(scene: THREE.Scene): FlameCombatVfxSy
       tr.mat.opacity = t < 0.12 ? t / 0.12 : Math.max(0, 1 - (t - 0.12) / 0.88);
     }
     ukiyoeSlashPool.update(step);
+    flameSculptPool.update(step);
   };
 
   return {
@@ -2329,6 +2687,7 @@ export function createFlameCombatVfxSystem(scene: THREE.Scene): FlameCombatVfxSy
     dispose: () => {
       scene.remove(root);
       ukiyoeSlashPool.dispose();
+      flameSculptPool.dispose();
       crescentGeo.dispose();
       crescentTex.dispose();
       crescents.forEach((c) => c.mat.dispose());
